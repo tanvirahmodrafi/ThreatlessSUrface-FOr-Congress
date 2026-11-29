@@ -1,0 +1,1389 @@
+{
+  "_last_update_at": "2026-10-03T08:23:42.595150+00:00",
+  "make": {
+    "desc": "Essential tools for compiling software from source code",
+    "version": "<version>",
+    "repo_link": "https://packages.debian.org/sid/build-essential",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "utility",
+      "build",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "<auto_detect_package_manager> install build-essential"
+    },
+    "command-darwin": {
+      "dual": "<auto_detect_package_manager> install cmake"
+    }
+  },
+  "amass": {
+    "desc": "In-depth attack surface mapping and asset discovery",
+    "repo_link": "https://github.com/owasp-amass/amass",
+    "version": "5.1.1",
+    "package-manager": "github-release",
+    "tags": [
+      "recon",
+      "subdomain",
+      "osint",
+      "asset-discovery"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/owasp-amass/amass/releases/download/v5.1.1/amass_linux_amd64.tar.gz",
+      "arm64": "https://github.com/owasp-amass/amass/releases/download/v5.1.1/amass_linux_arm64.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/owasp-amass/amass/releases/download/v5.1.1/amass_darwin_amd64.tar.gz",
+      "arm64": "https://github.com/owasp-amass/amass/releases/download/v5.1.1/amass_darwin_arm64.tar.gz"
+    }
+  },
+  "subfinder": {
+    "desc": "Fast passive subdomain enumeration tool.",
+    "repo_link": "https://github.com/projectdiscovery/subfinder",
+    "version": "2.16.0",
+    "package-manager": "github-release",
+    "tags": [
+      "recon",
+      "subdomain",
+      "passive"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/subfinder/releases/download/v2.16.0/subfinder_2.16.0_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/subfinder/releases/download/v2.16.0/subfinder_2.16.0_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/subfinder/releases/download/v2.16.0/subfinder_2.16.0_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/subfinder/releases/download/v2.16.0/subfinder_2.16.0_macOS_arm64.zip"
+    }
+  },
+  "dnsx": {
+    "desc": "dnsx is a fast and multi-purpose DNS toolkit allow to run multiple DNS queries of your choice with a list of user-supplied resolvers.",
+    "repo_link": "https://github.com/projectdiscovery/dnsx",
+    "version": "1.2.3",
+    "package-manager": "github-release",
+    "tags": [
+      "recon",
+      "subdomain",
+      "resolver",
+      "dns"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/dnsx/releases/download/v1.2.3/dnsx_1.2.3_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/dnsx/releases/download/v1.2.3/dnsx_1.2.3_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/dnsx/releases/download/v1.2.3/dnsx_1.2.3_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/dnsx/releases/download/v1.2.3/dnsx_1.2.3_macOS_arm64.zip"
+    }
+  },
+  "assetfinder": {
+    "desc": "Find domains and subdomains related to a given domain",
+    "repo_link": "https://github.com/tomnomnom/assetfinder",
+    "version": "0.1.1",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "subdomain",
+      "passive",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/tomnomnom/assetfinder@latest"
+    }
+  },
+  "nuclei": {
+    "desc": "Nuclei is a fast, customizable vulnerability scanner powered by the global security community and built on a simple YAML-based DSL, enabling collaboration to tackle trending vulnerabilities on the internet. It helps you find vulnerabilities in your applications, APIs, networks, DNS, and cloud configurations.",
+    "repo_link": "https://github.com/projectdiscovery/nuclei",
+    "version": "3.8.0",
+    "package-manager": "github-release",
+    "tags": [
+      "vulnerability-scanner",
+      "scanning",
+      "security"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/nuclei/releases/download/v3.8.0/nuclei_3.8.0_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/nuclei/releases/download/v3.8.0/nuclei_3.8.0_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/nuclei/releases/download/v3.8.0/nuclei_3.8.0_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/nuclei/releases/download/v3.8.0/nuclei_3.8.0_macOS_arm64.zip"
+    }
+  },
+  "nuclei-templates": {
+    "desc": "Community curated list of templates for the nuclei engine to find security vulnerabilities.",
+    "repo_link": "https://github.com/projectdiscovery/nuclei-templates",
+    "version": "10.3.6",
+    "package-manager": "source",
+    "tags": [
+      "vulnerability-scanner",
+      "templates",
+      "security"
+    ],
+    "valide-command": "",
+    "multi-commands-linux": [
+      "rm -rf $HOME/nuclei-templates && git clone --depth=1 https://github.com/projectdiscovery/nuclei-templates $HOME/nuclei-templates"
+    ],
+    "multi-commands-darwin": [
+      "rm -rf $HOME/nuclei-templates && git clone --depth=1 https://github.com/projectdiscovery/nuclei-templates $HOME/nuclei-templates"
+    ]
+  },
+  "pd-httpx": {
+    "desc": "httpx is a fast and multi-purpose HTTP toolkit that allows running multiple probes using the retryablehttp library.",
+    "repo_link": "https://github.com/projectdiscovery/httpx",
+    "version": "1.9.0",
+    "package-manager": "github-release",
+    "tags": [
+      "recon",
+      "http",
+      "probing",
+      "web"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/httpx/releases/download/v1.9.0/httpx_1.9.0_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/httpx/releases/download/v1.9.0/httpx_1.9.0_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/httpx/releases/download/v1.9.0/httpx_1.9.0_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/httpx/releases/download/v1.9.0/httpx_1.9.0_macOS_arm64.zip"
+    }
+  },
+  "katana": {
+    "desc": "A next-generation crawling and spidering framework.",
+    "repo_link": "https://github.com/projectdiscovery/katana",
+    "version": "1.6.1",
+    "package-manager": "github-release",
+    "tags": [
+      "recon",
+      "http",
+      "spidering",
+      "web"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/katana/releases/download/v1.6.1/katana_1.6.1_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/katana/releases/download/v1.6.1/katana_1.6.1_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/katana/releases/download/v1.6.1/katana_1.6.1_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/katana/releases/download/v1.6.1/katana_1.6.1_macOS_arm64.zip"
+    }
+  },
+  "naabu": {
+    "desc": "A fast port scanner written in go with a focus on reliability and simplicity. Designed to be used in combination with other tools for attack surface discovery in bug bounties and pentests",
+    "repo_link": "https://github.com/projectdiscovery/naabu",
+    "version": "2.6.1",
+    "package-manager": "github-release",
+    "tags": [
+      "port-scanner",
+      "scanning",
+      "recon"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/naabu/releases/download/v2.6.1/naabu_2.6.1_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/naabu/releases/download/v2.6.1/naabu_2.6.1_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/naabu/releases/download/v2.6.1/naabu_2.6.1_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/naabu/releases/download/v2.6.1/naabu_2.6.1_macOS_arm64.zip"
+    }
+  },
+  "ffuf": {
+    "desc": "Fast web fuzzer written in Go",
+    "repo_link": "https://github.com/ffuf/ffuf",
+    "version": "2.1.0",
+    "package-manager": "github-release",
+    "tags": [
+      "fuzzing",
+      "web",
+      "bruteforce",
+      "directory-discovery"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/ffuf/ffuf/releases/download/v2.1.0/ffuf_2.1.0_linux_amd64.tar.gz",
+      "arm64": "https://github.com/ffuf/ffuf/releases/download/v2.1.0/ffuf_2.1.0_linux_arm64.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/ffuf/ffuf/releases/download/v2.1.0/ffuf_2.1.0_macOS_amd64.tar.gz",
+      "arm64": "https://github.com/ffuf/ffuf/releases/download/v2.1.0/ffuf_2.1.0_macOS_arm64.tar.gz"
+    }
+  },
+  "trufflehog": {
+    "desc": "Secret detection and scanning tool",
+    "repo_link": "https://github.com/trufflesecurity/trufflehog",
+    "version": "3.90.3",
+    "package-manager": "github-release",
+    "tags": [
+      "secret-detection",
+      "security",
+      "scanning",
+      "optional",
+      "credentials"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/trufflesecurity/trufflehog/releases/download/v3.90.3/trufflehog_3.90.3_linux_amd64.tar.gz",
+      "arm64": "https://github.com/trufflesecurity/trufflehog/releases/download/v3.90.3/trufflehog_3.90.3_linux_arm64.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/trufflesecurity/trufflehog/releases/download/v3.90.3/trufflehog_3.90.3_darwin_amd64.tar.gz",
+      "arm64": "https://github.com/trufflesecurity/trufflehog/releases/download/v3.90.3/trufflehog_3.90.3_darwin_arm64.tar.gz"
+    }
+  },
+  "kingfisher": {
+    "desc": "Detect leaked secrets + live validation. Map blast radius across your stack. Revoke fast. 950+ rules.",
+    "repo_link": "https://github.com/mongodb/kingfisher",
+    "version": "1.102.0",
+    "package-manager": "github-release",
+    "tags": [
+      "secret-detection",
+      "security",
+      "scanning",
+      "credentials"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/mongodb/kingfisher/releases/download/v1.102.0/kingfisher-linux-x64.tgz",
+      "arm64": "https://github.com/mongodb/kingfisher/releases/download/v1.102.0/kingfisher-linux-arm64.tgz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/mongodb/kingfisher/releases/download/v1.102.0/kingfisher-darwin-x64.tgz",
+      "arm64": "https://github.com/mongodb/kingfisher/releases/download/v1.102.0/kingfisher-darwin-arm64.tgz"
+    }
+  },
+  "bearer": {
+    "desc": "Code security scanning tool (SAST) to discover, filter and prioritize security and privacy risks.",
+    "repo_link": "https://github.com/bearer/bearer",
+    "version": "2.0.2",
+    "package-manager": "github-release",
+    "tags": [
+      "code-analysis",
+      "sast",
+      "security",
+      "optional"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/Bearer/bearer/releases/download/v2.0.2/bearer_2.0.2_linux_amd64.tar.gz",
+      "arm64": "https://github.com/Bearer/bearer/releases/download/v2.0.2/bearer_2.0.2_linux_arm64.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/Bearer/bearer/releases/download/v2.0.2/bearer_2.0.2_darwin_amd64.tar.gz",
+      "arm64": "https://github.com/Bearer/bearer/releases/download/v2.0.2/bearer_2.0.2_darwin_arm64.tar.gz"
+    }
+  },
+  "semgrep": {
+    "desc": "Static analysis tool for code scanning",
+    "repo_link": "https://github.com/returntocorp/semgrep",
+    "version": "<version>",
+    "package-manager": "pip",
+    "tags": [
+      "code-analysis",
+      "sast",
+      "security",
+      "static-analysis",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "pip install semgrep --break-system-packages"
+    },
+    "command-darwin": {
+      "dual": "<auto_detect_package_manager> install semgrep"
+    }
+  },
+  "curl": {
+    "desc": "A command line tool and library for transferring data with URL syntax",
+    "version": "<version>",
+    "repo_link": "https://github.com/curl/curl",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "utility",
+      "http",
+      "networking",
+      "download"
+    ],
+    "valide-command": "",
+    "multi-commands-linux": [
+      "<auto_detect_package_manager> install curl",
+      "curl -h"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install curl",
+      "curl -h"
+    ]
+  },
+  "rsync": {
+    "desc": "An open source utility that provides fast incremental file transfer.",
+    "version": "<version>",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "utility",
+      "file-transfer",
+      "sync",
+      "optional"
+    ],
+    "valide-command": "",
+    "multi-commands-linux": [
+      "<auto_detect_package_manager> install rsync",
+      "rsync -h"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install rsync",
+      "rsync -h"
+    ]
+  },
+  "bun": {
+    "desc": "Incredibly fast JavaScript runtime, bundler, test runner, and package manager - all in one",
+    "version": "<version>",
+    "repo_link": "https://github.com/oven-sh/bun",
+    "package-manager": "none",
+    "tags": [
+      "runtime",
+      "javascript",
+      "dev-tools",
+      "optional",
+      "package-manager"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "curl -fsSL https://bun.com/install | bash && ln -sf $HOME/.bun/bin/bun {{binaries_path}}/bun"
+    },
+    "darwin": {
+      "dual": "<auto_detect_package_manager> install oven-sh/bun/bun"
+    }
+  },
+  "continuum": {
+    "desc": "Continuum installer",
+    "version": "<version>",
+    "repo_link": "https://github.com/ThreatlessHQ/Continuum-Engine",
+    "package-manager": "none",
+    "tags": [
+      "security-audit",
+      "security-scanner",
+      "vulnerability-scanner",
+      "dast"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "curl -fsSL https://github.com/ThreatlessHQ/Continuum-Engine/raw/main/install.sh | bash"
+    },
+    "darwin": {
+      "dual": "curl -fsSL https://github.com/ThreatlessHQ/Continuum-Engine/raw/main/install.sh | bash"
+    }
+  },
+  "uv": {
+    "desc": "An extremely fast Python package and project manager, written in Rust.",
+    "version": "<version>",
+    "repo_link": "https://github.com/astral-sh/uv",
+    "package-manager": "none",
+    "tags": [
+      "runtime",
+      "python",
+      "dev-tools",
+      "optional",
+      "package-manager"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "curl -LsSf https://astral.sh/uv/install.sh | sh && ln -sf $HOME/.local/bin/uv {{binaries_path}}/uv"
+    }
+  },
+  "minio-client": {
+    "desc": "MinIO Client (mc) provides a modern alternative to UNIX commands like ls, cat, cp, mirror, diff, find etc. It supports filesystems and Amazon S3-compatible object storage services.",
+    "version": "<version>",
+    "repo_link": "https://github.com/minio/mc",
+    "package-manager": "go-getter",
+    "tags": [
+      "utility",
+      "file-transfer",
+      "sync",
+      "optional"
+    ],
+    "valide-command": "mc",
+    "command-dual": {
+      "dual": "github.com/minio/mc@latest"
+    }
+  },
+  "github-endpoints": {
+    "desc": "Find endpoints on GitHub",
+    "repo_link": "https://github.com/gwen001/github-endpoints",
+    "version": "1.2.2",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "osint",
+      "github",
+      "endpoint-discovery",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/gwen001/github-endpoints@latest"
+    }
+  },
+  "github-subdomains": {
+    "desc": "Find subdomains on GitHub",
+    "repo_link": "https://github.com/gwen001/github-subdomains",
+    "version": "1.2.2",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "subdomain",
+      "github",
+      "osint",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/gwen001/github-subdomains@latest"
+    }
+  },
+  "urlfinder": {
+    "desc": "A high-speed tool for passively gathering URLs, optimized for efficient and comprehensive web asset discovery without active scanning",
+    "repo_link": "https://github.com/projectdiscovery/urlfinder",
+    "version": "0.0.3",
+    "package-manager": "github-release",
+    "tags": [
+      "recon",
+      "url-discovery",
+      "passive",
+      "web"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/urlfinder/releases/download/v0.0.3/urlfinder_0.0.3_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/urlfinder/releases/download/v0.0.3/urlfinder_0.0.3_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/urlfinder/releases/download/v0.0.3/urlfinder_0.0.3_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/urlfinder/releases/download/v0.0.3/urlfinder_0.0.3_macOS_arm64.zip"
+    }
+  },
+  "tldfinder": {
+    "desc": "A streamlined tool for discovering private TLDs for security research",
+    "repo_link": "https://github.com/projectdiscovery/tldfinder",
+    "version": "0.0.2",
+    "package-manager": "github-release",
+    "tags": [
+      "recon",
+      "tld-discovery",
+      "domain"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/tldfinder/releases/download/v0.0.2/tldfinder_0.0.2_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/tldfinder/releases/download/v0.0.2/tldfinder_0.0.2_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/tldfinder/releases/download/v0.0.2/tldfinder_0.0.2_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/tldfinder/releases/download/v0.0.2/tldfinder_0.0.2_macOS_arm64.zip"
+    }
+  },
+  "tlsx": {
+    "desc": "Fast and configurable TLS grabber focused on TLS based data collection",
+    "repo_link": "https://github.com/projectdiscovery/tlsx",
+    "version": "1.2.2",
+    "package-manager": "github-release",
+    "tags": [
+      "tls",
+      "ssl",
+      "recon",
+      "probing",
+      "certificate"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/tlsx/releases/download/v1.2.2/tlsx_1.2.2_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/tlsx/releases/download/v1.2.2/tlsx_1.2.2_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/tlsx/releases/download/v1.2.2/tlsx_1.2.2_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/tlsx/releases/download/v1.2.2/tlsx_1.2.2_macOS_arm64.zip"
+    }
+  },
+  "alterx": {
+    "desc": "Subdomain wordlist generator with permutation",
+    "repo_link": "https://github.com/projectdiscovery/alterx",
+    "version": "0.1.0",
+    "package-manager": "github-release",
+    "tags": [
+      "wordlist",
+      "subdomain",
+      "generator",
+      "permutation"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/alterx/releases/download/v0.1.0/alterx_0.1.0_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/alterx/releases/download/v0.1.0/alterx_0.1.0_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/alterx/releases/download/v0.1.0/alterx_0.1.0_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/alterx/releases/download/v0.1.0/alterx_0.1.0_macOS_arm64.zip"
+    }
+  },
+  "metabigor": {
+    "desc": "OSINT tools and more but without API key",
+    "repo_link": "https://github.com/j3ssie/metabigor",
+    "version": "2.1.0",
+    "package-manager": "github-release",
+    "tags": [
+      "osint",
+      "recon",
+      "intelligence",
+      "passive"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/j3ssie/metabigor/releases/download/v2.1.0/metabigor_v2.1.0_linux_amd64.tar.gz",
+      "arm64": "https://github.com/j3ssie/metabigor/releases/download/v2.1.0/metabigor_v2.1.0_linux_arm64.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/j3ssie/metabigor/releases/download/v2.1.0/metabigor_v2.1.0_darwin_amd64.tar.gz",
+      "arm64": "https://github.com/j3ssie/metabigor/releases/download/v2.1.0/metabigor_v2.1.0_darwin_arm64.tar.gz"
+    }
+  },
+  "findomain": {
+    "desc": "The fastest and complete solution for domain recognition with subdomain monitoring and alerts",
+    "repo_link": "https://github.com/Findomain/Findomain",
+    "version": "10.0.1",
+    "package-manager": "github-release",
+    "tags": [
+      "subdomain",
+      "recon",
+      "monitoring",
+      "passive"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/Findomain/Findomain/releases/download/10.0.1/findomain-linux.zip",
+      "arm64": "https://github.com/Findomain/Findomain/releases/download/10.0.1/findomain-aarch64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/Findomain/Findomain/releases/download/10.0.1/findomain-osx-x86_64.zip",
+      "arm64": "https://github.com/Findomain/Findomain/releases/download/10.0.1/findomain-osx-arm64.zip"
+    }
+  },
+  "shuffledns": {
+    "desc": "MassDNS wrapper to bruteforce and resolve domains using active wildcard filtering",
+    "repo_link": "https://github.com/projectdiscovery/shuffledns",
+    "version": "1.2.1",
+    "package-manager": "github-release",
+    "tags": [
+      "dns",
+      "bruteforce",
+      "subdomain",
+      "resolver",
+      "active"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/projectdiscovery/shuffledns/releases/download/v1.2.1/shuffledns_1.2.1_linux_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/shuffledns/releases/download/v1.2.1/shuffledns_1.2.1_linux_arm64.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/projectdiscovery/shuffledns/releases/download/v1.2.1/shuffledns_1.2.1_macOS_amd64.zip",
+      "arm64": "https://github.com/projectdiscovery/shuffledns/releases/download/v1.2.1/shuffledns_1.2.1_macOS_arm64.zip"
+    }
+  },
+  "puredns": {
+    "desc": "Puredns is a fast domain resolver and subdomain bruteforcing tool that can accurately filter out wildcard subdomains and DNS poisoned entries.",
+    "repo_link": "https://github.com/d3mondev/puredns",
+    "version": "2.1.1",
+    "package-manager": "github-release",
+    "tags": [
+      "dns",
+      "bruteforce",
+      "subdomain",
+      "resolver",
+      "active"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/d3mondev/puredns/releases/download/v2.1.1/puredns-Linux-amd64.tgz",
+      "arm64": "https://github.com/d3mondev/puredns/releases/download/v2.1.1/puredns-Linux-arm64.tgz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/d3mondev/puredns/releases/download/v2.1.1/puredns-macOS-amd64.tgz",
+      "arm64": "https://github.com/d3mondev/puredns/releases/download/v2.1.1/puredns-macOS-arm64.tgz"
+    }
+  },
+  "rustscan": {
+    "desc": "The modern port scanner - fast, efficient, and powerful",
+    "repo_link": "https://github.com/RustScan/RustScan",
+    "version": "2.4.1",
+    "package-manager": "github-release",
+    "tags": [
+      "port-scanner",
+      "scanning",
+      "recon",
+      "network",
+      "optional"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/RustScan/RustScan/releases/download/2.4.1/x86_64-linux-rustscan.tar.gz.zip",
+      "arm64": "https://github.com/RustScan/RustScan/releases/download/2.4.1/aarch64-linux-rustscan.zip"
+    },
+    "darwin": {
+      "amd64": "https://github.com/RustScan/RustScan/releases/download/2.4.1/x86_64-macos-rustscan.tar.gz.zip",
+      "arm64": "https://github.com/RustScan/RustScan/releases/download/2.4.1/aarch64-macos-rustscan.tar.gz.zip"
+    }
+  },
+  "massdns": {
+    "desc": "High-performance DNS stub resolver for bulk lookups and reconnaissance",
+    "repo_link": "https://github.com/blechschmidt/massdns",
+    "version": "1.1.0",
+    "package-manager": "source",
+    "tags": [
+      "dns",
+      "resolver",
+      "recon",
+      "bulk",
+      "optional"
+    ],
+    "valide-command": "massdns",
+    "multi-commands-linux": [
+      "rm -rf /tmp/massdns && git clone --depth=1 https://github.com/blechschmidt/massdns.git /tmp/massdns",
+      "make -C /tmp/massdns",
+      "cp /tmp/massdns/bin/massdns {{binaries_path}}/massdns && rm -rf /tmp/massdns"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install massdns"
+    ]
+  },
+  "nmap": {
+    "desc": "Network exploration tool and security/port scanner",
+    "version": "<version>",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "port-scanner",
+      "scanning",
+      "network",
+      "recon",
+      "service-detection",
+      "optional"
+    ],
+    "valide-command": "nmap",
+    "multi-commands-linux": [
+      "<auto_detect_package_manager> install nmap",
+      "nmap --version"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install nmap",
+      "nmap --version"
+    ]
+  },
+  "git": {
+    "desc": "Distributed version control system",
+    "version": "<version>",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "utility",
+      "vcs",
+      "dev-tools"
+    ],
+    "valide-command": "",
+    "multi-commands-linux": [
+      "<auto_detect_package_manager> install git",
+      "git --version"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install git",
+      "git --version"
+    ]
+  },
+  "wget": {
+    "desc": "Non-interactive network downloader",
+    "version": "<version>",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "utility",
+      "download",
+      "networking"
+    ],
+    "valide-command": "",
+    "multi-commands-linux": [
+      "<auto_detect_package_manager> install wget",
+      "wget --version"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install wget",
+      "wget --version"
+    ]
+  },
+  "unzip": {
+    "desc": "Extraction utility for .zip archives",
+    "version": "<version>",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "utility",
+      "archive",
+      "extraction"
+    ],
+    "valide-command": "",
+    "multi-commands-linux": [
+      "<auto_detect_package_manager> install unzip",
+      "unzip -v"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install unzip",
+      "unzip -v"
+    ]
+  },
+  "coreutils": {
+    "desc": "GNU core utilities (cat, ls, rm, etc.)",
+    "version": "<version>",
+    "package-manager": "<auto_detect_package_manager>",
+    "tags": [
+      "utility",
+      "system",
+      "core"
+    ],
+    "valide-command": "sort",
+    "multi-commands-linux": [
+      "<auto_detect_package_manager> install coreutils"
+    ],
+    "multi-commands-darwin": [
+      "<auto_detect_package_manager> install coreutils"
+    ]
+  },
+  "jq": {
+    "desc": "Command-line JSON processor",
+    "repo_link": "https://github.com/jqlang/jq",
+    "version": "1.7.1",
+    "package-manager": "direct-fetch",
+    "tags": [
+      "utility",
+      "json",
+      "core"
+    ],
+    "valide-command": "jq",
+    "linux": {
+      "amd64": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64",
+      "arm64": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-arm64"
+    },
+    "darwin": {
+      "amd64": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-macos-amd64",
+      "arm64": "https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-macos-arm64"
+    }
+  },
+  "rg": {
+    "desc": "ripgrep - recursively searches directories for a regex pattern",
+    "repo_link": "https://github.com/BurntSushi/ripgrep",
+    "version": "15.1.0",
+    "package-manager": "github-release",
+    "tags": [
+      "utility",
+      "search",
+      "grep",
+      "text-processing"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-unknown-linux-musl.tar.gz",
+      "arm64": "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-aarch64-unknown-linux-gnu.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-x86_64-apple-darwin.tar.gz",
+      "arm64": "https://github.com/BurntSushi/ripgrep/releases/download/15.1.0/ripgrep-15.1.0-aarch64-apple-darwin.tar.gz"
+    }
+  },
+  "trivy": {
+    "desc": "Find vulnerabilities, misconfigurations, secrets, SBOM in containers, Kubernetes, code repositories, clouds and more",
+    "repo_link": "https://github.com/aquasecurity/trivy",
+    "version": "0.70.0",
+    "package-manager": "github-release",
+    "tags": [
+      "vulnerability-scanner",
+      "container",
+      "security",
+      "scanning",
+      "optional"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/aquasecurity/trivy/releases/download/v0.70.0/trivy_0.70.0_Linux-64bit.tar.gz",
+      "arm64": "https://github.com/aquasecurity/trivy/releases/download/v0.70.0/trivy_0.70.0_Linux-ARM64.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/aquasecurity/trivy/releases/download/v0.70.0/trivy_0.70.0_macOS-64bit.tar.gz",
+      "arm64": "https://github.com/aquasecurity/trivy/releases/download/v0.70.0/trivy_0.70.0_macOS-ARM64.tar.gz"
+    }
+  },
+  "legba": {
+    "desc": "The fastest and more comprehensive multiprotocol credentials bruteforcer / password sprayer and enumerator.  \ud83e\udd77",
+    "repo_link": "https://github.com/evilsocket/legba",
+    "version": "1.3.0",
+    "package-manager": "github-release",
+    "tags": [
+      "bruteforce",
+      "credential-discovery",
+      "scanning",
+      "password",
+      "optional"
+    ],
+    "valide-command": "",
+    "linux": {
+      "amd64": "https://github.com/evilsocket/legba/releases/download/1.3.0/legba-1.3.0-linux-x86_64.tar.gz",
+      "arm64": "https://github.com/evilsocket/legba/releases/download/1.3.0/legba-1.3.0-linux-arm64.tar.gz"
+    },
+    "darwin": {
+      "amd64": "https://github.com/evilsocket/legba/releases/download/1.3.0/legba-1.2.0-apple-darwin-arm64.tar.gz",
+      "arm64": "https://github.com/evilsocket/legba/releases/download/1.3.0/legba-1.3.0-apple-darwin-arm64.tar.gz"
+    }
+  },
+  "dalfox": {
+    "desc": "\ud83c\udf19\ud83e\udd8a Dalfox is a powerful open-source XSS scanner and utility focused on automation.",
+    "repo_link": "https://github.com/hahwul/dalfox",
+    "version": "3.0.0",
+    "package-manager": "go-getter",
+    "tags": [
+      "xss-scanner",
+      "web",
+      "vulnerability-scanning",
+      "security",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/hahwul/dalfox/v2@latest"
+    }
+  },
+  "gosec": {
+    "desc": "Go security checker",
+    "repo_link": "https://github.com/securego/gosec",
+    "version": "2.26.1",
+    "package-manager": "go-getter",
+    "tags": [
+      "sast",
+      "code-analysis",
+      "go",
+      "security",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/securego/gosec/v2/cmd/gosec@latest"
+    }
+  },
+  "gau": {
+    "desc": "Fetch known URLs from AlienVault's Open Threat Exchange, the Wayback Machine, and Common Crawl.",
+    "repo_link": "https://github.com/lc/gau",
+    "version": "2.2.4",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "url-discovery",
+      "osint",
+      "passive",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/lc/gau/v2/cmd/gau@latest"
+    }
+  },
+  "interactsh": {
+    "desc": "An OOB interaction gathering server and client library",
+    "repo_link": "https://github.com/projectdiscovery/interactsh",
+    "version": "1.3.1",
+    "package-manager": "go-getter",
+    "tags": [
+      "oob-testing",
+      "security",
+      "testing",
+      "payload-delivery",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/projectdiscovery/interactsh/cmd/interactsh-client@latest"
+    }
+  },
+  "cariddi": {
+    "desc": "Take a list of domains, crawl urls and scan for endpoints, secrets, api keys, file extensions, tokens and more",
+    "repo_link": "https://github.com/edoardottt/cariddi",
+    "version": "1.4.6",
+    "package-manager": "go-getter",
+    "tags": [
+      "api-scanner",
+      "recon",
+      "web",
+      "information-disclosure",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/edoardottt/cariddi/cmd/cariddi@latest"
+    }
+  },
+  "cloudfox": {
+    "desc": "Automating situational awareness for cloud penetration tests.",
+    "repo_link": "https://github.com/BishopFox/cloudfox",
+    "version": "2.0.5",
+    "package-manager": "go-getter",
+    "tags": [
+      "cloud-security",
+      "aws",
+      "recon",
+      "enumeration",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/BishopFox/cloudfox@latest"
+    }
+  },
+  "jsluice": {
+    "desc": "Extract sensitive information from JavaScript artifacts",
+    "repo_link": "https://github.com/BishopFox/jsluice",
+    "version": "0.2.0",
+    "package-manager": "go-getter",
+    "tags": [
+      "javascript",
+      "recon",
+      "information-disclosure",
+      "secrets",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/BishopFox/jsluice@latest"
+    }
+  },
+  "urlhunter": {
+    "desc": "a recon tool that allows searching on URLs that are exposed via shortener services",
+    "repo_link": "https://github.com/utkusen/urlhunter",
+    "version": "0.2.0",
+    "package-manager": "go-getter",
+    "tags": [
+      "url-discovery",
+      "recon",
+      "osint",
+      "passive",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/utkusen/urlhunter@latest"
+    }
+  },
+  "analyticsrelationships": {
+    "desc": "Discover related domains via Google Analytics and AdSense tracking IDs",
+    "repo_link": "https://github.com/Josue87/analyticsrelationships",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "osint",
+      "analytics"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/Josue87/analyticsrelationships@latest"
+    }
+  },
+  "cmseek": {
+    "desc": "CMS detection and exploitation suite",
+    "repo_link": "https://github.com/Tuhinshubhra/CMSeeK",
+    "version": "latest",
+    "package-manager": "none",
+    "tags": [
+      "recon",
+      "cms",
+      "fingerprinting"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "git clone --depth=1 https://github.com/Tuhinshubhra/CMSeeK.git {{binaries_path}}/.src/cmseek && pip3 install --break-system-packages -r {{binaries_path}}/.src/cmseek/requirements.txt && chmod +x {{binaries_path}}/.src/cmseek/cmseek.py && ln -sf {{binaries_path}}/.src/cmseek/cmseek.py {{binaries_path}}/cmseek"
+    },
+    "command-darwin": {
+      "dual": "git clone --depth=1 https://github.com/Tuhinshubhra/CMSeeK.git {{binaries_path}}/.src/cmseek && pip3 install --break-system-packages -r {{binaries_path}}/.src/cmseek/requirements.txt && chmod +x {{binaries_path}}/.src/cmseek/cmseek.py && ln -sf {{binaries_path}}/.src/cmseek/cmseek.py {{binaries_path}}/cmseek"
+    }
+  },
+  "commix": {
+    "desc": "Automated all-in-one OS command injection and exploitation tool",
+    "repo_link": "https://github.com/commixproject/commix",
+    "version": "latest",
+    "package-manager": "source",
+    "tags": [
+      "vulnerability-scanning",
+      "command-injection",
+      "web",
+      "optional"
+    ],
+    "valide-command": "commix",
+    "multi-commands-linux": [
+      "git clone --depth=1 https://github.com/commixproject/commix.git /opt/commix",
+      "printf '#!/bin/sh\\nexec python3 /opt/commix/commix.py \"$@\"\\n' > /usr/local/bin/commix && chmod +x /usr/local/bin/commix"
+    ],
+    "multi-commands-darwin": [
+      "git clone --depth=1 https://github.com/commixproject/commix.git /opt/commix",
+      "printf '#!/bin/sh\\nexec python3 /opt/commix/commix.py \"$@\"\\n' > /usr/local/bin/commix && chmod +x /usr/local/bin/commix"
+    ]
+  },
+  "csprecon": {
+    "desc": "Discover new target domains using Content Security Policy headers",
+    "repo_link": "https://github.com/edoardottt/csprecon",
+    "version": "0.3.0",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "subdomain",
+      "csp"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/edoardottt/csprecon/cmd/csprecon@latest"
+    }
+  },
+  "dorks_hunter": {
+    "desc": "Google dork scanner for target reconnaissance",
+    "repo_link": "https://github.com/six2dez/dorks_hunter",
+    "version": "latest",
+    "package-manager": "none",
+    "tags": [
+      "recon",
+      "osint",
+      "dork"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "git clone --depth=1 https://github.com/six2dez/dorks_hunter.git {{binaries_path}}/.src/dorks_hunter && pip3 install --break-system-packages tldextract xnldorker && chmod +x {{binaries_path}}/.src/dorks_hunter/dorks_hunter.py && ln -sf {{binaries_path}}/.src/dorks_hunter/dorks_hunter.py {{binaries_path}}/dorks_hunter"
+    },
+    "command-darwin": {
+      "dual": "git clone --depth=1 https://github.com/six2dez/dorks_hunter.git {{binaries_path}}/.src/dorks_hunter && pip3 install --break-system-packages tldextract xnldorker && chmod +x {{binaries_path}}/.src/dorks_hunter/dorks_hunter.py && ln -sf {{binaries_path}}/.src/dorks_hunter/dorks_hunter.py {{binaries_path}}/dorks_hunter"
+    }
+  },
+  "favirecon": {
+    "desc": "Favicon-based reconnaissance and technology fingerprinting",
+    "repo_link": "https://github.com/edoardottt/favirecon",
+    "version": "0.2.0",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "fingerprinting",
+      "favicon"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/edoardottt/favirecon/cmd/favirecon@latest"
+    }
+  },
+  "ghauri": {
+    "desc": "Advanced SQL injection detection and exploitation tool",
+    "repo_link": "https://github.com/r0oth3x49/ghauri",
+    "version": "latest",
+    "package-manager": "pip",
+    "tags": [
+      "vulnerability-scanning",
+      "sqli",
+      "injection",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "pip3 install git+https://github.com/r0oth3x49/ghauri.git --break-system-packages"
+    },
+    "command-darwin": {
+      "dual": "pip3 install git+https://github.com/r0oth3x49/ghauri.git --break-system-packages"
+    }
+  },
+  "gitlab-subdomains": {
+    "desc": "Enumerate subdomains from GitLab's project infrastructure",
+    "repo_link": "https://github.com/gwen001/gitlab-subdomains",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "subdomain",
+      "gitlab"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/gwen001/gitlab-subdomains@latest"
+    }
+  },
+  "grpcurl": {
+    "desc": "Like cURL, but for gRPC: interact with gRPC servers from the command line",
+    "repo_link": "https://github.com/fullstorydev/grpcurl",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "grpc",
+      "api",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/fullstorydev/grpcurl/cmd/grpcurl@latest"
+    }
+  },
+  "hakoriginfinder": {
+    "desc": "Discover origin servers behind CDN/WAF by IP range scanning",
+    "repo_link": "https://github.com/hakluke/hakoriginfinder",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "cdn",
+      "bypass"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/hakluke/hakoriginfinder@latest"
+    }
+  },
+  "nomore403": {
+    "desc": "Bypass 403 Forbidden responses using multiple techniques",
+    "repo_link": "https://github.com/devploit/nomore403",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "vuln",
+      "bypass",
+      "403"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/devploit/nomore403@latest"
+    }
+  },
+  "regulator": {
+    "desc": "Regex-based DNS subdomain permutation/brute candidate generator",
+    "repo_link": "https://github.com/cramppet/regulator",
+    "version": "latest",
+    "package-manager": "source",
+    "tags": [
+      "recon",
+      "subdomain",
+      "permutation",
+      "optional"
+    ],
+    "valide-command": "regulator",
+    "multi-commands-linux": [
+      "git clone --depth=1 https://github.com/cramppet/regulator.git /opt/regulator",
+      "pip3 install -r /opt/regulator/requirements.txt --break-system-packages",
+      "printf '#!/bin/sh\\ncd /opt/regulator && exec python3 main.py \"$@\"\\n' > /usr/local/bin/regulator && chmod +x /usr/local/bin/regulator"
+    ],
+    "multi-commands-darwin": [
+      "git clone --depth=1 https://github.com/cramppet/regulator.git /opt/regulator",
+      "pip3 install -r /opt/regulator/requirements.txt --break-system-packages",
+      "printf '#!/bin/sh\\ncd /opt/regulator && exec python3 main.py \"$@\"\\n' > /usr/local/bin/regulator && chmod +x /usr/local/bin/regulator"
+    ]
+  },
+  "secondorder": {
+    "desc": "Scans for second-order subdomain takeover and broken-link issues",
+    "repo_link": "https://github.com/mhmdiaa/second-order",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "takeover",
+      "broken-links",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/mhmdiaa/second-order@latest"
+    }
+  },
+  "shortscan": {
+    "desc": "IIS short filename (8.3) enumeration tool",
+    "repo_link": "https://github.com/bitquark/shortscan",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "iis",
+      "enumeration",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/bitquark/shortscan/cmd/shortscan@latest"
+    }
+  },
+  "sj": {
+    "desc": "Swagger/OpenAPI endpoint analyzer for security testing",
+    "repo_link": "https://github.com/BishopFox/sj",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "api",
+      "swagger"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/BishopFox/sj@latest"
+    }
+  },
+  "smap": {
+    "desc": "Passive port scanner using Shodan.io as a data source",
+    "repo_link": "https://github.com/s0md3v/smap",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "port",
+      "passive"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/s0md3v/smap/cmd/smap@latest"
+    }
+  },
+  "smuggler": {
+    "desc": "HTTP request smuggling and desync testing tool",
+    "repo_link": "https://github.com/defparam/smuggler",
+    "version": "latest",
+    "package-manager": "none",
+    "tags": [
+      "vuln",
+      "smuggling",
+      "http"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "git clone --depth=1 https://github.com/defparam/smuggler.git {{binaries_path}}/.src/smuggler && chmod +x {{binaries_path}}/.src/smuggler/smuggler.py && ln -sf {{binaries_path}}/.src/smuggler/smuggler.py {{binaries_path}}/smuggler"
+    },
+    "command-darwin": {
+      "dual": "git clone --depth=1 https://github.com/defparam/smuggler.git {{binaries_path}}/.src/smuggler && chmod +x {{binaries_path}}/.src/smuggler/smuggler.py && ln -sf {{binaries_path}}/.src/smuggler/smuggler.py {{binaries_path}}/smuggler"
+    }
+  },
+  "subwiz": {
+    "desc": "A lightweight GPT model for subdomain discovery",
+    "repo_link": "https://github.com/hadriansecurity/subwiz",
+    "version": "latest",
+    "package-manager": "pip",
+    "tags": [
+      "recon",
+      "subdomain",
+      "ml",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "pip3 install torch --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple --break-system-packages && pip3 install subwiz --break-system-packages"
+    },
+    "command-darwin": {
+      "dual": "pip3 install subwiz --break-system-packages"
+    }
+  },
+  "tinja": {
+    "desc": "TInjA - the Template INJection Analyzer (SSTI/CSTI scanner)",
+    "repo_link": "https://github.com/Hackmanit/TInjA",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "vulnerability-scanning",
+      "ssti",
+      "injection",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/Hackmanit/TInjA@latest"
+    }
+  },
+  "toxicache": {
+    "desc": "Go scanner to find web cache poisoning vulnerabilities in a list of URLs",
+    "repo_link": "https://github.com/xhzeem/toxicache",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "vulnerability-scanning",
+      "cache-poisoning",
+      "web",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/xhzeem/toxicache@latest"
+    }
+  },
+  "unfurl": {
+    "desc": "Pull out bits of URLs provided on stdin",
+    "repo_link": "https://github.com/tomnomnom/unfurl",
+    "version": "latest",
+    "package-manager": "go-getter",
+    "tags": [
+      "recon",
+      "url",
+      "parsing",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-dual": {
+      "dual": "github.com/tomnomnom/unfurl@latest"
+    }
+  },
+  "fray": {
+    "desc": "DALI Security fray - AI-driven web app security scan pipeline (recon/test/report)",
+    "repo_link": "https://pypi.org/project/fray/",
+    "version": "latest",
+    "package-manager": "pip",
+    "tags": [
+      "vulnerability-scanning",
+      "web",
+      "scanner",
+      "optional"
+    ],
+    "valide-command": "fray",
+    "command-linux": {
+      "dual": "pip3 install fray --break-system-packages"
+    },
+    "command-darwin": {
+      "dual": "pip3 install fray --break-system-packages"
+    }
+  },
+  "smugglex": {
+    "desc": "HTTP request smuggling detection tool with CL.TE, TE.CL, and H2 support",
+    "repo_link": "https://github.com/hahwul/smugglex",
+    "version": "latest",
+    "package-manager": "none",
+    "tags": [
+      "vuln",
+      "smuggling",
+      "optional"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "cargo install smugglex"
+    },
+    "command-darwin": {
+      "dual": "brew install hahwul/smugglex/smugglex"
+    }
+  },
+  "wafw00f": {
+    "desc": "Web application firewall (WAF) fingerprinting and detection tool",
+    "repo_link": "https://github.com/EnableSecurity/wafw00f",
+    "version": "latest",
+    "package-manager": "pip",
+    "tags": [
+      "recon",
+      "waf",
+      "fingerprinting"
+    ],
+    "valide-command": "",
+    "command-linux": {
+      "dual": "pip3 install wafw00f"
+    },
+    "command-darwin": {
+      "dual": "pip3 install wafw00f"
+    }
+  }
+}

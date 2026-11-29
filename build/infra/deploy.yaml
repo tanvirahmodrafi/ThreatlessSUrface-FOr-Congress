@@ -1,0 +1,154 @@
+---
+# Tango Single-Host Deployment Playbook
+# ==========================================
+# Deploys Tango on Ubuntu/Debian using the official install script.
+#
+# Usage:
+#   ansible-playbook -i inventory.ini deploy.yaml
+#
+#   # With custom variables:
+#   ansible-playbook -i inventory.ini deploy.yaml \
+#     -e tango_admin_password=MySecurePass123 \
+#     -e tango_server_port=9090
+#
+#   # Dry run:
+#   ansible-playbook -i inventory.ini deploy.yaml --check
+
+- name: Deploy Tango
+  hosts: tango
+  become: true
+
+  vars:
+    # --- Installation ---
+    tango_user: root
+    tango_install_dir: /root/.tango/binaries
+    tango_base_dir: /root/tango-core
+    tango_workspaces_dir: /root/workspaces-tango
+
+    # --- Server ---
+    tango_server_host: "0.0.0.0"
+    tango_server_port: 8002
+    tango_admin_user: admin
+    tango_admin_password: "CHANGE_ME_ADMIN_PASSWORD"
+    tango_jwt_secret: "CHANGE_ME_JWT_SECRET_MIN_32_CHARS"
+    tango_jwt_expiration_minutes: 1440
+
+    # --- Scan Threads ---
+    tango_threads_aggressive: 50
+    tango_threads_default: 20
+    tango_threads_gently: 5
+
+    # --- Systemd ---
+    tango_enable_service: true
+
+    # --- Notifications (optional) ---
+    tango_telegram_enabled: false
+    tango_telegram_bot_token: ""
+    tango_telegram_chat_id: ""
+
+    # --- Global Variables (optional) ---
+    # Example:
+    #   tango_global_variables:
+    #     - name: GITHUB_API_KEY
+    #       value: "ghp_xxxx"
+    #       as_env: true
+    tango_global_variables: []
+
+  tasks:
+    # =========================================================================
+    # 1. System Prerequisites
+    # =========================================================================
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install system dependencies
+      ansible.builtin.apt:
+        name:
+          - curl
+          - tmux
+          - git
+          - unzip
+          - jq
+          - chromium-browser
+          - python3
+        state: present
+
+    # =========================================================================
+    # 2. Install Tango
+    # =========================================================================
+    - name: Check if tango is already installed
+      ansible.builtin.stat:
+        path: "{{ tango_install_dir }}/tango"
+      register: tango_binary
+
+    - name: Install tango via official install script
+      ansible.builtin.shell: |
+        curl -fsSL https://www.tango.org/install.sh | bash
+      args:
+        creates: "{{ tango_install_dir }}/tango"
+      when: not tango_binary.stat.exists
+
+    - name: Ensure tango binary is in PATH
+      ansible.builtin.shell: |
+        tango install env
+      changed_when: false
+
+    # =========================================================================
+    # 3. Configure
+    # =========================================================================
+    - name: Create workspaces directory
+      ansible.builtin.file:
+        path: "{{ tango_workspaces_dir }}"
+        state: directory
+        owner: "{{ tango_user }}"
+        mode: "0755"
+
+    - name: Deploy tango-settings.yaml
+      ansible.builtin.template:
+        src: templates/tango-settings.yaml.j2
+        dest: "{{ tango_base_dir }}/tango-settings.yaml"
+        owner: "{{ tango_user }}"
+        mode: "0600"
+      notify: restart tango
+
+    # =========================================================================
+    # 4. Verify Installation
+    # =========================================================================
+    - name: Run tango health check
+      ansible.builtin.command: "{{ tango_install_dir }}/tango health"
+      register: health_result
+      changed_when: false
+
+    - name: Show health check output
+      ansible.builtin.debug:
+        var: health_result.stdout_lines
+
+    # =========================================================================
+    # 5. Systemd Service (optional)
+    # =========================================================================
+    - name: Deploy systemd service
+      ansible.builtin.template:
+        src: templates/tango.service.j2
+        dest: /etc/systemd/system/tango.service
+        # Holds the superadmin password
+        mode: "0600"
+      when: tango_enable_service
+      notify: restart tango
+
+    - name: Enable and start tango service
+      ansible.builtin.systemd:
+        name: tango
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: tango_enable_service
+
+  handlers:
+    - name: restart tango
+      ansible.builtin.systemd:
+        name: tango
+        state: restarted
+        daemon_reload: true
+      when: tango_enable_service

@@ -1,0 +1,24 @@
+[Unit]
+Description=Tango Security Automation Server
+After=network.target
+
+[Service]
+Type=simple
+User={{ tango_user }}
+Group={{ tango_user }}
+# The superadmin is the only login the server accepts
+Environment="TANGO_SUPERADMIN_USERNAME={{ tango_admin_user }}"
+Environment="TANGO_SUPERADMIN_PASSWORD={{ tango_admin_password }}"
+ExecStart={{ tango_install_dir }}/tango serve --port {{ tango_server_port }}
+Restart=on-failure
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+# Security hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths={{ tango_base_dir }} {{ tango_workspaces_dir }}
+
+[Install]
+WantedBy=multi-user.target

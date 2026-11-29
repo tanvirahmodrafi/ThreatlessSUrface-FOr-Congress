@@ -1,0 +1,39 @@
+# The Dockerfile does `COPY . .`, so everything here is build context. The Go
+# build needs no JS tooling, and platform/ can hold a ~600MB node_modules tree
+# once anyone runs `bun install` — keep it out of the context entirely.
+#
+# Frontend/ (the web UI) is built by its own Dockerfile, never by this image.
+platform/
+# ...except the vendored workflow collection and data files, which the image
+# bakes in (COPY in build/docker/Dockerfile) so a fresh build needs no access
+# to the private tango-workflow / tango-data repos. Neither holds node_modules.
+!platform/tango-workflow
+!platform/tango-workflow/**
+!platform/tango-data
+!platform/tango-data/**
+!platform/tango-profiles
+!platform/tango-profiles/**
+Frontend/
+
+.git/
+.github/
+
+# Build outputs and local artifacts
+build/bin/
+build/dist-npm/
+bin/
+coverage.out
+coverage.html
+test-results.xml
+
+# Databases and scan artifacts
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# Editor / OS noise
+.DS_Store
+.idea/
+.vscode/
+.claude/
+.agents/

@@ -1,0 +1,12 @@
+# URLFinder Provider Configuration
+# Add API keys to enable URL and endpoint discovery sources.
+
+github:
+  - ""
+urlscan:
+  - ""
+wayback: true
+commoncrawl: true
+otx: true
+virustotal:
+  - ""

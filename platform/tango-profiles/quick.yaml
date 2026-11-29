@@ -1,0 +1,52 @@
+# =============================================================================
+# Profile: quick
+# =============================================================================
+# Fast time-boxed assessment. Runs high-priority checks only, skips
+# expensive modules (recursive enrichment, deep API, injection testing,
+# thorough vuln scanning). Good for a first look at a new target or
+# when time is limited.
+#
+# Usage: tango run -f ctem -t example.com --profile quick
+# =============================================================================
+
+name: quick
+description: Fast time-boxed assessment, high-priority checks only
+
+threads: "10"
+flowConcurrency: "3"
+concurrency: "1"
+
+profile: quick
+fullCapabilities: "false"
+reducedScope: "true"
+deltaMode: "false"
+evasiveMode: "false"
+
+enableDnsBruteFocing: "false"
+enablePermutation: "false"
+enableSYNScan: "false"
+enableStoreHTTPResponse: "true"
+
+spiderLimit: "2000"
+spiderDepth: "2"
+crawlingTime: "10"
+ptrMaxIPs: "0"
+xssMaxUrls: "0"
+injectionMaxUrls: "0"
+ssrfMaxUrls: "0"
+redirectMaxUrls: "0"
+modernMaxUrls: "0"
+brokenLinksMaxUrls: "0"
+bypassMaxUrls: "0"
+contentDiscoverLimit: "3000"
+jsMaxUrls: "50"
+urlIntelMaxUrls: "20"
+apiDeepMaxEndpoints: "0"
+sslMaxHosts: "0"
+wafMaxHosts: "0"
+massdnsMaxWordSize: "50000"
+nucleiMaxHostError: "5000"
+
+nucleiRateLimit: "100"
+nucleiSeverity: "critical,high"
+timeout: "1h"

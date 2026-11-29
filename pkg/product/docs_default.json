@@ -1,0 +1,247 @@
+{
+  "product": {
+    "name": "Threatless Surface",
+    "tagline": "Continuous threat exposure management, powered by our own security workflow engine.",
+    "summary": "We find everything an organisation exposes to the internet, test it the way an attacker would, and report only the findings that matter, continuously rather than once a year."
+  },
+  "team": {
+    "name": "",
+    "members": []
+  },
+  "sections": [
+    {
+      "id": "problem",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Problem",
+      "body": "Security teams cannot see what they own. A typical organisation's internet-facing\nattack surface (subdomains, forgotten staging hosts, exposed admin panels, leaked\nsecrets in public repos) changes every week, while assessments still happen once\nor twice a year.\n\n- **Point-in-time pentests** go stale the day the report lands.\n- **Tool sprawl**: recon, probing, fuzzing and vuln scanners each produce their own\n  output format, so stitching them together is manual glue work.\n- **Alert fatigue**: raw scanner output is mostly noise, so real exposures get lost."
+    },
+    {
+      "id": "solution",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Solution",
+      "body": "**Threatless Surface** is a Continuous Threat Exposure Management (CTEM) platform\nbuilt on **Tango**, our workflow engine for offensive security.\n\n1. **Discover** every asset an organisation exposes, continuously.\n2. **Scope and triage** what matters, with an attack-surface score per host.\n3. **Test** in depth with 40+ orchestrated modules, from passive recon to injection testing.\n4. **Report** evidence-backed findings with confidence levels, not raw scanner noise."
+    },
+    {
+      "id": "why-now",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Why Now",
+      "body": "- Gartner-defined **CTEM** has moved exposure management from a niche idea onto\n  the CISO agenda.\n- Cloud and SaaS sprawl means the attack surface now grows faster than headcount.\n- **LLM agents** can finally do the triage and reasoning work that used to need a\n  senior pentester, and Tango runs them as first-class workflow steps."
+    },
+    {
+      "id": "demo",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Product Demo",
+      "body": "A scan runs in two modes:\n\n- **Autopilot**: give it a root domain and the full CTEM pipeline runs end to end.\n- **Guided**: discovery first, then an analyst scopes the subdomains worth testing,\n  then EASM and deep scans run on exactly that scope.\n\n> Add a demo video or screenshots here. Paste an image URL as\n> `![Overview](https://...)` or link a recording."
+    },
+    {
+      "id": "market",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Market Opportunity",
+      "body": "Exposure management sits at the intersection of attack surface management (EASM),\nvulnerability management and penetration testing as a service.\n\n> Add your TAM / SAM / SOM figures and their sources here. Cite the analyst report\n> or bottom-up calculation each number comes from."
+    },
+    {
+      "id": "business-model",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Business Model",
+      "body": "SaaS subscription priced by monitored scope, with plan limits the product already\nenforces: root domains, subdomains per domain, monthly deep scans, users and API keys.\n\n> Add your pricing tiers here."
+    },
+    {
+      "id": "traction",
+      "group": "pitch",
+      "kind": "live_stats",
+      "title": "Traction",
+      "body": "The numbers below come straight from the running platform: they are read from the\nproduction database each time this page loads, not typed in.\n\n> Add customer logos, pilots, LOIs or revenue here."
+    },
+    {
+      "id": "competition",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Competition",
+      "body": "| | Point-in-time pentest | EASM tools | Vuln scanners | **Threatless Surface** |\n|---|---|---|---|---|\n| Continuous discovery | ✗ | ✓ | ✗ | **✓** |\n| Deep exploitation testing | ✓ | ✗ | partial | **✓** |\n| Evidence + confidence per finding | ✓ | ✗ | ✗ | **✓** |\n| Customisable pipeline | ✗ | ✗ | ✗ | **✓ (YAML workflows)** |\n| AI-assisted triage | ✗ | partial | ✗ | **✓** |"
+    },
+    {
+      "id": "advantage",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Unique Advantage",
+      "body": "- **The engine is the moat.** Every scan is a declarative Tango workflow, so new\n  techniques ship as YAML, not as a product release.\n- **One pipeline, two front doors.** The CLI and the web UI run capability-equivalent\n  flows, so what security engineers script is exactly what customers get.\n- **Runs anywhere.** Host, Docker, SSH or distributed across six cloud providers."
+    },
+    {
+      "id": "gtm",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Go-To-Market",
+      "body": "1. **Managed single-tenant instances** for mid-market security teams.\n2. **MSSP / consultancy partners** who run Threatless Surface for their clients.\n\n> Add your first-customer pipeline and channel partners here."
+    },
+    {
+      "id": "team",
+      "group": "pitch",
+      "kind": "team",
+      "title": "Team",
+      "body": "The people building Threatless Surface."
+    },
+    {
+      "id": "vision",
+      "group": "pitch",
+      "kind": "markdown",
+      "title": "Vision",
+      "body": "Every organisation should know its exposure the moment it changes, and have it\ntested before an attacker finds it. We are building the autonomous red team that\nruns continuously, explains itself and never goes stale."
+    },
+    {
+      "id": "overview",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Product Overview",
+      "body": "**What it does.** Continuously discovers an organisation's external assets, scores\nthem, tests them for vulnerabilities and reports evidence-backed findings.\n\n**Who it is for.** Security teams at mid-market companies, MSSPs and penetration\ntesting consultancies.\n\n**Core use cases**\n\n- Continuous external attack surface monitoring with change detection\n- Scoped deep assessments of the hosts that matter\n- Triage and remediation tracking across many workspaces and organisations\n- Automating a consultancy's recon methodology as reusable workflows"
+    },
+    {
+      "id": "features",
+      "group": "technical",
+      "kind": "features",
+      "title": "Feature Matrix",
+      "body": "Status of each capability. The live panel underneath lists what the running\nengine reports right now.",
+      "features": [
+        {
+          "name": "Autopilot CTEM scan",
+          "description": "Full pipeline from a root domain",
+          "status": "live"
+        },
+        {
+          "name": "Guided scan (discovery → scope → EASM)",
+          "description": "Analyst scopes targets between phases",
+          "status": "live"
+        },
+        {
+          "name": "Deep scan on triaged targets",
+          "description": "Focused vulnerability modules",
+          "status": "live"
+        },
+        {
+          "name": "Attack-surface scoring",
+          "description": "Weighted 0–100 score per subdomain",
+          "status": "live"
+        },
+        {
+          "name": "Multi-tenant orgs and RBAC",
+          "description": "Super admin, admin, analyst, viewer",
+          "status": "live"
+        },
+        {
+          "name": "Scheduled and event-triggered scans",
+          "description": "Cron, event and file-watch triggers",
+          "status": "live"
+        },
+        {
+          "name": "Distributed workers",
+          "description": "Scans spread across many machines",
+          "status": "live"
+        },
+        {
+          "name": "AI agent steps",
+          "description": "Agentic tool-calling loop inside workflows",
+          "status": "beta"
+        },
+        {
+          "name": "Executive PDF reports",
+          "description": "Board-ready exposure summary",
+          "status": "upcoming"
+        },
+        {
+          "name": "Ticketing integrations",
+          "description": "Jira and Linear sync for findings",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "architecture",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Architecture",
+      "body": "```mermaid\nflowchart LR\n  UI[\"Web app\"] --> API[\"Platform API\"]\n  CLI[\"Command-line tool\"] --> EX\n  API --> EX[\"Workflow engine\"]\n  EX --> RUN[\"Execution environments<br/>local, container, remote\"]\n  EX --> AI[\"AI analysis\"]\n  API --> DB[(\"Database\")]\n  EX --> DB\n  API --> Q[(\"Job queue\")]\n  Q --> W[\"Distributed workers\"]\n```\n\nThe web app, the API and the scanning workers are separate services, so each\nscales on its own and scanning load never slows the interface."
+    },
+    {
+      "id": "data-flow",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Data Flow",
+      "body": "```mermaid\nflowchart LR\n  IN[\"Target<br/>domain / CIDR / repo\"] --> DISC[\"Discovery<br/>passive enum, DNS\"]\n  DISC --> PROBE[\"Probing<br/>HTTP fingerprint, ports\"]\n  PROBE --> SCORE[\"Scoring<br/>attack-surface score\"]\n  SCORE --> SCAN[\"Testing<br/>vuln + injection modules\"]\n  SCAN --> AI[\"AI triage<br/>confidence + dedup\"]\n  AI --> OUT[\"Findings<br/>+ reports\"]\n  OUT -->|\"analyst triage\"| FB[\"Feedback\"]\n  FB -->|\"scope next scan\"| DISC\n```"
+    },
+    {
+      "id": "stack",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Technology Stack",
+      "body": "| Layer | Technology |\n|---|---|\n| Frontend | React and TypeScript |\n| Backend | Go |\n| Database | PostgreSQL |\n| Queue | Distributed job queue for horizontal scaling |\n| AI | Model-agnostic: works with any OpenAI-compatible provider |\n| Infrastructure | Containerised; runs on all major cloud providers or on-premises |"
+    },
+    {
+      "id": "api",
+      "group": "technical",
+      "kind": "api_routes",
+      "title": "API Documentation",
+      "body": "**Exposed API.** Everything the web app does is available over a REST API, so\ncustomers can drive scans, pull findings and integrate with their own tooling.\nScan progress streams in real time.\n\n**Auth model.** Every request is authenticated, either as a signed-in user or\nwith a scoped API key. Four roles (super admin, admin, analyst, viewer) control\nwho can read, scan, triage and administer.\n\n**APIs we consume.** Security tooling orchestrated by our workflows, AI model\nproviders, and cloud-provider APIs for distributed scanning.\n\nFull endpoint reference is available to customers on request."
+    },
+    {
+      "id": "data-layer",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Data Layer",
+      "body": "- **Sources**: passive internet intelligence, active probing and crawling, and the\n  output of the security tools our workflows orchestrate.\n- **Parsing**: every tool's output is normalised into one model of assets and\n  findings, enriched with hosting and CDN context.\n- **Storage**: one database per deployment, with every record scoped to its\n  organisation and workspace.\n- **Privacy**: customer credentials used for authenticated testing are encrypted\n  at rest and only decrypted while a scan that needs them is running."
+    },
+    {
+      "id": "ai-layer",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "AI Layer",
+      "body": "- **Models**: model-agnostic, with preferred models and automatic fallback.\n- **Agents**: AI agents run as steps inside scan workflows, using tools to\n  investigate and validate what the scanners find.\n- **Explainability**: every finding carries its evidence (request, response,\n  proof of concept) and a confidence level, so a human can verify it."
+    },
+    {
+      "id": "roadmap",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Product Roadmap",
+      "body": "**Short term (0–3 months)**: executive reports, ticketing integrations, scan diffing\nin the UI.\n\n**Mid term (3–9 months)**: autonomous agent-driven validation of findings,\nSSO / SAML, self-serve onboarding.\n\n**Long term (9+ months)**: continuous autonomous red teaming and an\nexposure-management API for partners."
+    },
+    {
+      "id": "performance",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Performance & Scalability",
+      "body": "- **Horizontal scale**: scans fan out across distributed workers, and work is\n  recovered automatically if a worker fails.\n- **Isolation**: each customer runs on a dedicated instance with its own limits,\n  so one customer's scans never slow another's.\n- **Efficiency**: database writes are batched and large outputs are streamed\n  rather than loaded into memory."
+    },
+    {
+      "id": "security",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Security",
+      "body": "- **Authentication**: salted password hashing, short-lived sessions and hashed,\n  revocable API keys.\n- **RBAC**: four roles enforced on the server for every request.\n- **Audit log**: every administrative action is recorded.\n- **Data protection**: sensitive credentials are encrypted at rest; scan output is\n  displayed in a sandbox.\n- **Abuse protection**: sign-in and public endpoints are rate limited."
+    },
+    {
+      "id": "analytics",
+      "group": "technical",
+      "kind": "markdown",
+      "title": "Analytics",
+      "body": "**KPIs we track**\n\n- Assets discovered and newly exposed per week\n- Findings by severity, and mean time to triage\n- Scan success rate and duration\n- Active users and scans per organisation\n\nThe Traction section shows these metrics live from the platform."
+    },
+    {
+      "id": "contributors",
+      "group": "technical",
+      "kind": "contributors",
+      "title": "Team & Contributors",
+      "body": "The core team is listed in the Team section."
+    },
+    {
+      "id": "changelog",
+      "group": "technical",
+      "kind": "changelog",
+      "title": "Changelog",
+      "body": "Every published version of this document is listed below, with the running engine\nversion."
+    }
+  ]
+}

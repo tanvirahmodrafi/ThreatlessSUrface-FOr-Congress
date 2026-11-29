@@ -1,0 +1,62 @@
+# Threatless Surface: Tango backend + PostgreSQL + Frontend (nginx)
+#
+# Usage:
+#   cp .env.example .env   # fill in secrets
+#   docker compose up -d
+#
+# The frontend container proxies /tango/* to the backend, so the browser
+# talks to a single origin with no CORS needed.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tango}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-tango}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tango}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  tango-backend:
+    build:
+      context: ..
+      dockerfile: build/docker/Dockerfile
+    restart: unless-stopped
+    command: ["serve", "--bind", "0.0.0.0:8002"]
+    environment:
+      TANGO_DB_URL: "postgres://${POSTGRES_USER:-tango}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tango}?sslmode=disable"
+      TANGO_JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      TANGO_JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-1440}
+    volumes:
+      - tango-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  frontend:
+    build:
+      context: ../Frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      TANGO_BACKEND_URL: http://tango-backend:8002
+    ports:
+      - "${LISTEN_PORT:-443}:80"
+    depends_on:
+      tango-backend:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  tango-data:

@@ -1,0 +1,71 @@
+# Tango Toolbox Dockerfile
+# Full-featured image with all security tools pre-installed via direct-fetch
+# Based on Ubuntu 24.04 LTS with Python3
+
+FROM ubuntu:24.04
+
+# Prevent interactive prompts during package installation
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install system dependencies, Python3, and Go
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    wget \
+    git \
+    unzip \
+    jq \
+    bash \
+    xz-utils \
+    python3 \
+    python3-pip \
+    python3-venv \
+    sudo \
+    golang-go \
+    && update-ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create symlink for python
+RUN ln -sf /usr/bin/python3 /usr/bin/python
+
+# Ubuntu 24.04's chromium-browser package is only a stub that installs the snap,
+# which cannot run in a container. Install a native build from the xtradeb PPA so
+# headless screenshots and crawling (pd-httpx -system-chrome, katana, vigolium) work.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    software-properties-common \
+    gpg-agent \
+    && add-apt-repository -y ppa:xtradeb/apps \
+    && apt-get update && apt-get install -y --no-install-recommends chromium \
+    && rm -rf /var/lib/apt/lists/*
+
+# Set up Go environment
+ENV PATH="/root/go/bin:${PATH}"
+ENV GOPATH="/root/go"
+
+# Create base directories
+RUN mkdir -p /root/tango-core /root/workspaces-tango /root/go/bin
+
+WORKDIR /root
+
+# Install tango via official install script
+# Note: Using --insecure due to SSL certificate issues in Docker build environment
+RUN curl -fsSLk https://www.tango.org/install.sh | bash
+
+# Set up PATH for tango and external binaries
+ENV PATH="/root/.local/bin:/root/go/bin:/root/tango-core/external-binaries:${PATH}"
+
+
+# Run tango health check to verify installation
+RUN tango health
+
+# # Install binaries via direct-fetch (including optional ones)
+# RUN tango install binary --all true
+
+# Expose default server port
+EXPOSE 8002
+
+# Default command shows help
+CMD ["tango"]
+
+# enable below for server mode
+# CMD ["tango", "serve", "--debug", "--port", "8002", "--host", "0.0.0.0"]

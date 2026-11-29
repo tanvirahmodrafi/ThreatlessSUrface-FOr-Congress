@@ -1,0 +1,48 @@
+# One customer's Tango instance. Every customer runs this same file with
+# their own .env, under their own compose project name:
+#
+#   docker compose -p tango-<customer> --env-file customers/<customer>/.env \
+#     -f instance/docker-compose.yaml up -d
+#
+# Nothing here has a fixed container, volume or network name, so any number
+# of instances can share one host. Use new-customer.sh rather than running
+# this by hand; it generates the .env and the proxy route.
+
+services:
+  server:
+    image: ${TANGO_IMAGE:?TANGO_IMAGE is required}
+    restart: unless-stopped
+    command: ["serve"]
+    env_file:
+      - ${CUSTOMER_ENV_FILE:?CUSTOMER_ENV_FILE is required}
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - data:/data
+      - workspaces:/root/workspaces-tango
+      - ./tango-settings.yaml:/root/tango-core/config.yaml:ro
+    # No published port: the shared Caddy proxy reaches the instance over the
+    # edge network by its alias, so instances never compete for host ports.
+    networks:
+      edge:
+        aliases:
+          - tango-${CUSTOMER:?CUSTOMER is required}
+    # Hard per-customer resource ceiling so one busy customer cannot starve
+    # the others on the same host. Tune per plan in the customer's .env.
+    cpus: ${CPU_LIMIT:-2}
+    mem_limit: ${MEM_LIMIT:-4g}
+    pids_limit: ${PIDS_LIMIT:-4096}
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+volumes:
+  data: {}
+  workspaces: {}
+
+networks:
+  edge:
+    external: true
+    name: tango-edge

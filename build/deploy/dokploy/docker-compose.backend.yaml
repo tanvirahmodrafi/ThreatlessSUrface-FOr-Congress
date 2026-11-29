@@ -1,0 +1,66 @@
+# Tango server (API) on Dokploy, backed by PostgreSQL. The web UI is a separate
+# service: docker-compose.frontend.yaml.
+#
+# In Dokploy: create a Compose service from this repository and set
+# "Compose Path" to ./build/deploy/dokploy/docker-compose.backend.yaml. Put the
+# variables from .env.example in the service's Environment tab; Dokploy writes
+# them to a .env beside this file, which compose interpolates below.
+#
+# The database is external (a Dokploy-managed PostgreSQL or any other):
+# DATABASE_URL is the only required database setting. See README.md.
+
+services:
+  tango:
+    # To skip building on the VPS (avoids the Go `-tags cloud` OOM on small
+    # boxes): run the "deploy-images" GitHub Actions workflow, make the GHCR
+    # package pullable, then comment out the build: block and uncomment this:
+    # image: ${TANGO_BACKEND_IMAGE:-ghcr.io/threatlesshq/tango-backend:latest}
+    build:
+      context: ../../..
+      dockerfile: build/docker/Dockerfile
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      TZ: ${TZ:-UTC}
+      # A connection URL selects PostgreSQL and overrides every other
+      # database.* setting.
+      TANGO_DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      # The superadmin is the only login the server accepts
+      TANGO_SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:?SUPERADMIN_USERNAME is required}
+      TANGO_SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:?SUPERADMIN_PASSWORD is required}
+      # Also derives the key that encrypts stored auth profiles: never rotate
+      # it on a live instance or those credentials become unreadable.
+      TANGO_SERVER_JWT_SECRET_SIGNING_KEY: ${JWT_SECRET:?JWT_SECRET is required}
+      TANGO_SERVER_WORKSPACE_PREFIX_KEY: ${WORKSPACE_PREFIX_KEY:?WORKSPACE_PREFIX_KEY is required}
+      TANGO_SERVER_ENABLED_AUTH_API: ${ENABLE_API_KEY:-false}
+      TANGO_SERVER_AUTH_API_KEY: ${API_KEY:-}
+      TANGO_SERVER_MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-2}
+    volumes:
+      # Scan output files and snapshots. Database rows live in PostgreSQL.
+      - data:/data
+      - workspaces:/root/workspaces-tango
+      # Replaces the image's config.yaml, which carries build-time credentials.
+      - ./tango-settings.yaml:/root/tango-core/config.yaml:ro
+    # No published port. The frontend service reaches this one over
+    # dokploy-network as http://tango-backend:8002; a Dokploy domain on
+    # service "tango", port 8002 is only needed for direct API access.
+    expose:
+      - "8002"
+    networks:
+      dokploy-network:
+        aliases:
+          - tango-backend
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+volumes:
+  data: {}
+  workspaces: {}
+
+networks:
+  # Shared by every Dokploy service; joining it lets the frontend find this one
+  dokploy-network:
+    external: true

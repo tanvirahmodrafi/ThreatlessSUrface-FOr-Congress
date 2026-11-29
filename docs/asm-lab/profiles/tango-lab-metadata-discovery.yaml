@@ -1,0 +1,104 @@
+kind: module
+name: tango-lab-metadata-discovery
+description: Lab profile of original CSP/SRV hostname extraction and persistence; only selected source outputs are merged
+tags: asm-lab,subdomain,csp,srv,metadata
+params:
+- name: profile
+  default: full
+- name: reducedScope
+  default: "false"
+- name: finalSubdomainFile
+  default: '{{Output}}/subdomain/subdomain-{{TargetSpace}}.txt'
+- name: deepSubsDir
+  default: '{{Output}}/subdomain-deep'
+- name: deepMergedFile
+  default: '{{Output}}/subdomain-deep/all-deep-{{TargetSpace}}.txt'
+- name: deepNewSubsFile
+  default: '{{Output}}/subdomain-deep/new-subs-{{TargetSpace}}.txt'
+- name: resolvers
+  default: '{{ExternalData}}/mics/resolvers.txt'
+dependencies:
+  commands:
+  - dnsx
+  variables:
+  - name: Target
+    type: string
+    required: true
+reports:
+- name: deep-subdomains
+  path: '{{deepNewSubsFile}}'
+  type: text
+  description: New subdomains discovered by deep sources
+steps:
+- name: create-output-folders
+  type: function
+  log: Creating subdomain-deep output folders
+  functions:
+  - create_folder("{{deepSubsDir}}")
+- name: csp-subdomain-extraction
+  type: bash
+  log: Extracting subdomains from Content-Security-Policy headers
+  pre_condition: '"{{reducedScope}}" != "true" && command_exists("csprecon")'
+  commands:
+  - "if [ -f \"{{Output}}/probing/http-{{TargetSpace}}.txt\" ]; then\n  cat {{Output}}/probing/http-{{TargetSpace}}.txt |\
+    \ csprecon -d {{Target}} 2>/dev/null \\\n    | grep -i \"\\.{{Target}}$\" \\\n    | sort -u > {{deepSubsDir}}/csp-subs-{{TargetSpace}}.txt\
+    \ || true\nelse\n  echo {{Target}} | csprecon -d {{Target}} 2>/dev/null \\\n    | grep -i \"\\.{{Target}}$\" \\\n    |\
+    \ sort -u > {{deepSubsDir}}/csp-subs-{{TargetSpace}}.txt || true\nfi\n"
+  on_error:
+  - action: continue
+- name: srv-record-discovery
+  type: bash
+  log: Querying SRV records for service discovery
+  pre_condition: '"{{reducedScope}}" != "true" && command_exists("dnsx")'
+  commands:
+  - "SRV_PREFIXES=\"_sip._tcp _sip._udp _sipfederationtls._tcp _xmpp-server._tcp _xmpp-client._tcp _autodiscover._tcp _ldap._tcp\
+    \ _kerberos._tcp _kerberos._udp _gc._tcp _kpasswd._tcp _kpasswd._udp _ntp._udp _vlmcs._tcp _caldav._tcp _carddav._tcp\
+    \ _imap._tcp _imaps._tcp _pop3._tcp _pop3s._tcp _submission._tcp _h323cs._tcp _h323ls._udp _http._tcp _https._tcp _matrix._tcp\"\
+    \n> {{deepSubsDir}}/srv-subs-{{TargetSpace}}.txt\nfor prefix in $SRV_PREFIXES; do\n  echo \"${prefix}.{{Target}}\" | dnsx\
+    \ -silent -type SRV -resp-only -r {{resolvers}} 2>/dev/null \\\n    | awk '{print $NF}' | sed 's/\\.$//' \\\n    | grep\
+    \ -i \"\\.{{Target}}$\" >> {{deepSubsDir}}/srv-subs-{{TargetSpace}}.txt || true\ndone\nsort -u -o {{deepSubsDir}}/srv-subs-{{TargetSpace}}.txt\
+    \ {{deepSubsDir}}/srv-subs-{{TargetSpace}}.txt\n"
+  on_error:
+  - action: continue
+- name: merge-deep-sources
+  type: bash
+  log: Merging all deep subdomain sources
+  commands:
+  - 'cat {{deepSubsDir}}/csp-subs-{{TargetSpace}}.txt {{deepSubsDir}}/srv-subs-{{TargetSpace}}.txt 2>/dev/null | grep -v "^$"
+    | sort -u > {{deepMergedFile}} || true
+
+    '
+  on_error:
+  - action: continue
+- name: diff-new-subdomains
+  type: bash
+  log: Identifying newly discovered subdomains
+  pre_condition: file_exists("{{deepMergedFile}}") && file_exists("{{finalSubdomainFile}}")
+  commands:
+  - "sort {{deepMergedFile}} > {{deepNewSubsFile}}.sorted_a 2>/dev/null\nsort {{finalSubdomainFile}} > {{deepNewSubsFile}}.sorted_b\
+    \ 2>/dev/null\ncomm -23 {{deepNewSubsFile}}.sorted_a {{deepNewSubsFile}}.sorted_b > {{deepNewSubsFile}} 2>/dev/null ||\
+    \ true\nrm -f {{deepNewSubsFile}}.sorted_a {{deepNewSubsFile}}.sorted_b\nif [ -s \"{{deepNewSubsFile}}\" ]; then\n  new_count=$(wc\
+    \ -l < {{deepNewSubsFile}} | tr -d ' ')\n  echo \"Discovered ${new_count} new subdomains from deep sources\"\n  cat {{deepNewSubsFile}}\
+    \ >> {{finalSubdomainFile}}\n  sort -u -o {{finalSubdomainFile}} {{finalSubdomainFile}}\nfi\n"
+  on_error:
+  - action: continue
+- name: store-deep-results
+  type: function
+  log: Importing deep subdomain results to database
+  pre_condition: file_exists("{{deepNewSubsFile}}")
+  functions:
+  - db_total_assets("{{deepNewSubsFile}}")
+  - db_import_asset_from_file("{{TargetSpace}}", "{{deepNewSubsFile}}")
+  - store_artifact("{{deepNewSubsFile}}")
+  on_error:
+  - action: continue
+- name: deep-subdomain-summary
+  type: bash
+  log: Generating deep subdomain discovery summary
+  commands:
+  - "echo \"## Lab CSP/SRV Discovery Summary\" > {{deepSubsDir}}/summary-{{TargetSpace}}.md\nfor src in csp srv; do\n  f=\"\
+    {{deepSubsDir}}/${src}-subs-{{TargetSpace}}.txt\"\n  if [ -f \"$f\" ]; then\n    count=$(wc -l < \"$f\" | tr -d ' ')\n\
+    \    echo \"- ${src}: ${count} candidate hostnames; check execution and DNS/HTTP proof\" >> {{deepSubsDir}}/summary-{{TargetSpace}}.md\n\
+    \  else\n    echo \"- ${src}: NOT RUN or no output file\" >> {{deepSubsDir}}/summary-{{TargetSpace}}.md\n  fi\ndone\n"
+  on_error:
+  - action: continue

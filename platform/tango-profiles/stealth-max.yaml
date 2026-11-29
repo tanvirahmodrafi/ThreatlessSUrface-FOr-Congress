@@ -1,0 +1,57 @@
+# =============================================================================
+# Profile: stealth-max
+# =============================================================================
+# Maximum stealth from an external attacker perspective. Avoids techniques
+# that are inherently noisy on the wire (DNS brute force, permutation,
+# SSRF with callback servers). Uses evasive scanning profiles. Some
+# capability reduction is intentional: these techniques would be detected
+# by any competent blue team.
+#
+# Usage: tango run -f ctem -t example.com --profile stealth-max
+# =============================================================================
+
+name: stealth-max
+description: Maximum stealth, external attacker perspective
+
+threads: "3"
+flowConcurrency: "1"
+concurrency: "1"
+
+profile: stealth-max
+fullCapabilities: "false"
+reducedScope: "false"
+deltaMode: "false"
+evasiveMode: "true"
+
+# Skip noisy discovery techniques
+enableDnsBruteFocing: "false"
+enablePermutation: "false"
+enableSYNScan: "false"
+enableStoreHTTPResponse: "false"
+
+# Reduced limits to minimize footprint
+spiderLimit: "5000"
+spiderDepth: "2"
+crawlingTime: "15"
+ptrMaxIPs: "2000"
+xssMaxUrls: "3000"
+injectionMaxUrls: "1500"
+ssrfMaxUrls: "0"
+redirectMaxUrls: "2000"
+modernMaxUrls: "500"
+brokenLinksMaxUrls: "300"
+bypassMaxUrls: "100"
+contentDiscoverLimit: "5000"
+jsMaxUrls: "100"
+urlIntelMaxUrls: "30"
+apiDeepMaxEndpoints: "30"
+sslMaxHosts: "30"
+wafMaxHosts: "100"
+massdnsMaxWordSize: "50000"
+nucleiMaxHostError: "5000"
+
+# Very conservative rate limits
+nucleiRateLimit: "30"
+
+nucleiSeverity: "critical,high,medium"
+timeout: "16h"

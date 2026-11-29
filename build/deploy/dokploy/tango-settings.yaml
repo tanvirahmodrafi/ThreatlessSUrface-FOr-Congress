@@ -1,0 +1,50 @@
+# Tango settings for the Dokploy deployment.
+#
+# Mounted read-only at /root/tango-core/config.yaml. It must replace that file
+# (not sit beside it as tango-settings.yaml): the server always prefers
+# config.yaml, and the image's own config.yaml carries build-time credentials.
+#
+# This file holds NO secrets. The database URL, superadmin login, JWT secret, API key and
+# workspace prefix come from the TANGO_* environment overrides that
+# docker-compose.yaml maps from the service's environment.
+
+environments:
+  arsenal: "{{home}}/arsenal"
+  data: "{{home}}/data"
+  configs: "{{home}}/configs"
+  # Persistent volume: scan output files
+  workspaces: /root/workspaces-tango
+  workflows: "{{home}}/workflows"
+  # Persistent volume
+  snapshot: /data/snapshot
+
+database:
+  # The connection itself comes from TANGO_DATABASE_URL, which selects
+  # PostgreSQL and takes precedence over host/port/credential fields.
+  db_engine: postgresql
+  connection_timeout: 60
+
+server:
+  host: "0.0.0.0"
+  port: 8002
+  # Set via TANGO_SERVER_WORKSPACE_PREFIX_KEY
+  workspace_prefix_key: ""
+  # Login is the superadmin from TANGO_SUPERADMIN_USERNAME and
+  # TANGO_SUPERADMIN_PASSWORD; there are no settings-file users.
+  jwt:
+    # Set via TANGO_SERVER_JWT_SECRET_SIGNING_KEY
+    secret_signing_key: ""
+    expiration_minutes: 1440
+  # API-key auth (x-tango-api-key) via TANGO_SERVER_ENABLED_AUTH_API /
+  # TANGO_SERVER_AUTH_API_KEY
+  enabled_auth_api: false
+  auth_api_key: ""
+  # The UI is served same-origin
+  cors_allowed_origins: "reflect-origin"
+  # Cap on simultaneous runs; overridden by TANGO_SERVER_MAX_CONCURRENT_RUNS
+  max_concurrent_runs: 2
+
+scan_tactic:
+  aggressive: 50
+  default: 20
+  gently: 5

@@ -1,0 +1,52 @@
+# =============================================================================
+# Profile: blast
+# =============================================================================
+# Full capabilities at high speed. For authorized targets with bandwidth
+# tolerance. All modules run, elevated limits, no rate limiting.
+#
+# Usage: tango run -f ctem -t example.com --profile blast
+# =============================================================================
+
+name: blast
+description: Full capabilities at high speed, authorized targets
+
+threads: "40"
+flowConcurrency: "0"
+concurrency: "5"
+
+profile: blast
+fullCapabilities: "true"
+reducedScope: "false"
+deltaMode: "false"
+evasiveMode: "false"
+
+enableDnsBruteFocing: "true"
+enablePermutation: "true"
+enableSYNScan: "true"
+enableStoreHTTPResponse: "true"
+
+# Coverage/quality limits equalized to blast-max: blast differs only in speed
+# (threads/concurrency/timeout), never in methodology quality.
+spiderLimit: "50000"
+spiderDepth: "5"
+crawlingTime: "60"
+ptrMaxIPs: "10000"
+xssMaxUrls: "10000"
+injectionMaxUrls: "5000"
+ssrfMaxUrls: "5000"
+redirectMaxUrls: "5000"
+modernMaxUrls: "3000"
+brokenLinksMaxUrls: "1000"
+bypassMaxUrls: "300"
+contentDiscoverLimit: "20000"
+jsMaxUrls: "500"
+urlIntelMaxUrls: "100"
+apiDeepMaxEndpoints: "100"
+sslMaxHosts: "100"
+wafMaxHosts: "500"
+massdnsMaxWordSize: "200000"
+nucleiMaxHostError: "15000"
+
+nucleiRateLimit: "0"
+nucleiSeverity: "critical,high,medium,low,info"
+timeout: "12h"

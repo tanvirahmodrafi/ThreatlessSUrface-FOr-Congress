@@ -1,0 +1,162 @@
+version: '3.8'
+
+# Tango Production Stack with PostgreSQL
+# ==========================================
+# Usage:
+#   1. Copy .env.example to .env and configure secrets
+#   2. Copy tango-settings.production.yaml to tango-settings.yaml and adjust if needed
+#   3. Start: docker-compose -f build/docker/docker-compose.production.yaml up -d
+#   4. Scale workers: docker-compose -f build/docker/docker-compose.production.yaml up -d --scale worker=5
+#
+# First-time setup:
+#   docker-compose -f build/docker/docker-compose.production.yaml up -d postgres redis
+#   # Wait for healthy status, then start the app:
+#   docker-compose -f build/docker/docker-compose.production.yaml up -d
+
+services:
+  # PostgreSQL - Primary database for persistent storage
+  postgres:
+    image: postgres:16-alpine
+    container_name: tango-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tango}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-tango}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tango} -d ${POSTGRES_DB:-tango}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - tango-network
+    # Uncomment to expose PostgreSQL externally (not recommended for production)
+    # ports:
+    #   - "5432:5432"
+
+  # Redis - Message queue for distributed task processing
+  redis:
+    image: redis:7-alpine
+    container_name: tango-redis
+    restart: unless-stopped
+    command: >
+      redis-server
+      --appendonly yes
+      --maxmemory 512mb
+      --maxmemory-policy allkeys-lru
+      ${REDIS_PASSWORD:+--requirepass ${REDIS_PASSWORD}}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - tango-network
+    # Uncomment to expose Redis externally (not recommended for production)
+    # ports:
+    #   - "6379:6379"
+
+  # Master Node - API server and task coordinator
+  server:
+    build:
+      context: ../..
+      dockerfile: build/docker/Dockerfile
+    image: tango:latest
+    container_name: tango-server
+    restart: unless-stopped
+    ports:
+      - "${TANGO_SERVER_PORT:-8002}:8002"
+    environment:
+      # These are passed to the container but config is read from mounted file
+      - TZ=${TZ:-UTC}
+      - TANGO_DATABASE_URL=postgres://${POSTGRES_USER:-tango}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tango}?sslmode=disable
+      # The superadmin is the only login the server accepts
+      - TANGO_SUPERADMIN_USERNAME=${SUPERADMIN_USERNAME:-admin}
+      - TANGO_SUPERADMIN_PASSWORD=${SUPERADMIN_PASSWORD:?SUPERADMIN_PASSWORD is required}
+    volumes:
+      - tango-data:/root/tango-core
+      - workspaces:/root/workspaces-tango
+      - ./tango-settings.production.yaml:/root/tango-core/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: ["serve", "--master"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+    networks:
+      - tango-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+  # Worker Nodes - Execute distributed scan tasks
+  worker:
+    build:
+      context: ../..
+      dockerfile: build/docker/Dockerfile
+    image: tango:latest
+    restart: unless-stopped
+    environment:
+      - TZ=${TZ:-UTC}
+      - TANGO_DATABASE_URL=postgres://${POSTGRES_USER:-tango}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-tango}?sslmode=disable
+    volumes:
+      - tango-data:/root/tango-core
+      - workspaces:/root/workspaces-tango
+      - ./tango-settings.production.yaml:/root/tango-core/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      server:
+        condition: service_healthy
+    command: ["worker", "join", "--redis-url", "redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379"]
+    deploy:
+      replicas: ${WORKER_REPLICAS:-2}
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+    networks:
+      - tango-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  postgres-data:
+    driver: local
+    name: tango-postgres-data
+  redis-data:
+    driver: local
+    name: tango-redis-data
+  tango-data:
+    driver: local
+    name: tango-app-data
+  workspaces:
+    driver: local
+    name: tango-workspaces
+
+networks:
+  tango-network:
+    driver: bridge
+    name: tango-network

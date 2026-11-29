@@ -1,0 +1,37 @@
+# Shared HTTPS edge for every customer instance on this host.
+#
+# Caddy terminates TLS for <customer>.<domain> (certificates are issued
+# automatically per subdomain over HTTP-01, so ports 80/443 must reach this
+# host and each subdomain's DNS must point at it) and forwards to that
+# customer's container over the tango-edge network. Each customer gets one
+# file in sites/, written by new-customer.sh.
+#
+#   docker network create tango-edge   # once per host
+#   docker compose -p tango-proxy -f proxy/docker-compose.yaml up -d
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?ACME_EMAIL is required for Let's Encrypt}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./sites:/etc/caddy/sites:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - edge
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
+
+networks:
+  edge:
+    external: true
+    name: tango-edge

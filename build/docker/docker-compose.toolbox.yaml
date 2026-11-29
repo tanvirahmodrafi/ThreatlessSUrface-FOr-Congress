@@ -1,0 +1,31 @@
+version: "3.8"
+
+services:
+  tango-toolbox:
+    build:
+      context: ../..
+      dockerfile: build/docker/Dockerfile.toolbox
+      args:
+        VERSION: "5.5.5"
+        BUILD_TIME: "${BUILD_TIME:-unknown}"
+        COMMIT_HASH: "${COMMIT_HASH:-unknown}"
+    image: tango-toolbox:latest
+    container_name: tango-toolbox
+    hostname: tango-toolbox
+    volumes:
+      # Persist workspaces and scan results
+      - tango-workspaces:/root/workspaces-tango
+      # Persist database
+      - tango-data:/root/tango-core
+    ports:
+      - "8002:8002"
+    environment:
+      - TANGO_HOME=/root/tango-core
+    # Keep container running for interactive use
+    stdin_open: true
+    tty: true
+    restart: unless-stopped
+
+volumes:
+  tango-workspaces:
+  tango-data:

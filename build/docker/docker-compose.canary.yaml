@@ -1,0 +1,24 @@
+services:
+  tango-canary:
+    build:
+      context: ../..
+      dockerfile: build/docker/Dockerfile.canary
+    container_name: tango-canary
+    hostname: tango-canary
+    volumes:
+      - canary-workspaces:/root/workspaces-tango
+      - canary-data:/root/tango-core
+      - ../../platform/tango-workflow:/root/tango-core/workflows
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8002/health"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+    restart: "no"
+
+volumes:
+  canary-workspaces:
+  canary-data:

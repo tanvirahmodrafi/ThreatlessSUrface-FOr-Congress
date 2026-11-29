@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# Debug config for quick builds - only macOS and Linux ARM64
+version: 2
+
+project_name: tango
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: tango
+    main: ./cmd/tango
+    binary: tango
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+      - darwin
+    goarch:
+      - arm64
+    ldflags:
+      - -s -w
+      - -X main.BuildTime={{.Date}}
+      - -X main.CommitHash={{.ShortCommit}}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE*
+      - README*
+      - CHANGELOG*
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ .Tag }}-snapshot"
+
+changelog:
+  disable: true
+
+release:
+  disable: true

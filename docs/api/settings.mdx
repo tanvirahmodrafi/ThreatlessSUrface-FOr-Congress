@@ -1,0 +1,107 @@
+---
+title: "Settings"
+description: "Server configuration management"
+---
+
+# Settings
+
+Manage server configuration settings.
+
+## Get YAML Configuration
+
+Get the entire YAML configuration file with sensitive fields redacted. Fields containing `_key`, `secret`, `password`, `username`, or `_token` are replaced with `[REDACTED]`.
+
+```bash
+curl http://localhost:8002/tango/api/settings/yaml \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**Response:** (text/yaml)
+```yaml
+# =============================================================================
+# Tango Configuration File
+# =============================================================================
+home: ~/tango-core
+
+environments:
+  binaries_path: "{{home}}/binaries"
+  # ... more config
+
+server:
+  host: "0.0.0.0"
+  port: 8002
+  workspace_prefix_key: "[REDACTED]"
+  simple_user_map_key: "[REDACTED]"
+  jwt:
+    secret_signing_key: "[REDACTED]"
+    expiration_minutes: 180
+
+database:
+  host: ""
+  port: 5432
+  username: "[REDACTED]"
+  password: "[REDACTED]"
+  # ... more config
+```
+
+---
+
+<!-- PUT /settings/yaml endpoint planned but not yet enabled -->
+
+---
+
+## Reload Configuration
+
+Trigger a hot-reload of the configuration file without restarting the server.
+
+```bash
+curl -X POST http://localhost:8002/tango/api/settings/reload \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**Response:**
+```json
+{
+  "message": "Configuration reloaded successfully",
+  "version": 3,
+  "reload_time": "2025-01-15T10:30:00Z"
+}
+```
+
+**Error Response:**
+```json
+{
+  "error": true,
+  "message": "Failed to reload configuration: ..."
+}
+```
+
+---
+
+## Get Configuration Status
+
+Get the current status of the hot-reloadable configuration, including last reload time and any errors.
+
+```bash
+curl http://localhost:8002/tango/api/settings/status \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**Response:**
+```json
+{
+  "hot_reload_enabled": true,
+  "config_version": 3,
+  "config_path": "~/tango-core/config.yaml",
+  "watcher_running": true,
+  "callback_count": 5,
+  "server_version": "5.5.5",
+  "base_folder": "~/tango-core",
+  "server_port": 8002,
+  "database_engine": "sqlite",
+  "agent_enabled": true,
+  "cloud_enabled": false,
+  "distributed_enabled": false,
+  "llm_provider": "openai"
+}
+```

@@ -1,0 +1,60 @@
+# =============================================================================
+# Profile: blast-max
+# =============================================================================
+# Maximum speed and coverage. Lab environments and whitelisted targets only.
+# Do not use against production systems or without explicit authorization.
+# All modules enabled, all limits maximized, no rate limiting.
+#
+# Usage: tango run -f ctem -t example.com --profile blast-max
+# =============================================================================
+
+name: blast-max
+description: Maximum speed and coverage, lab/whitelisted targets only
+
+# Speed
+threads: "50"
+flowConcurrency: "0"
+concurrency: "10"
+
+# Capability flags
+profile: blast-max
+fullCapabilities: "true"
+reducedScope: "false"
+deltaMode: "false"
+evasiveMode: "false"
+
+# Feature toggles
+enableDnsBruteFocing: "true"
+enablePermutation: "true"
+enableSYNScan: "true"
+enableStoreHTTPResponse: "true"
+
+# Limits (maximized)
+spiderLimit: "50000"
+spiderDepth: "5"
+crawlingTime: "60"
+ptrMaxIPs: "10000"
+xssMaxUrls: "10000"
+injectionMaxUrls: "5000"
+ssrfMaxUrls: "5000"
+redirectMaxUrls: "5000"
+modernMaxUrls: "3000"
+brokenLinksMaxUrls: "1000"
+bypassMaxUrls: "300"
+contentDiscoverLimit: "20000"
+jsMaxUrls: "500"
+urlIntelMaxUrls: "100"
+apiDeepMaxEndpoints: "100"
+sslMaxHosts: "100"
+wafMaxHosts: "500"
+massdnsMaxWordSize: "200000"
+nucleiMaxHostError: "15000"
+
+# Rate limits (unrestricted)
+nucleiRateLimit: "0"
+
+# Nuclei
+nucleiSeverity: "critical,high,medium,low,info"
+
+# Timeout
+timeout: "24h"

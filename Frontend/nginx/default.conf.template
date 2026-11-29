@@ -1,0 +1,52 @@
+# Rendered by the nginx image's envsubst step; only ${TANGO_BACKEND_URL} and
+# ${NGINX_RESOLVER} are substituted (nginx's own $variables are left alone).
+
+# Resolve the backend per request rather than once at startup, so nginx starts
+# even while the tango service is still deploying, and follows its redeploys.
+resolver ${NGINX_RESOLVER} valid=10s ipv6=off;
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+
+    # Scan uploads and imports go through the proxy
+    client_max_body_size 512m;
+
+    set $tango_backend ${TANGO_BACKEND_URL};
+
+    # The frontend container's own liveness, independent of the backend
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # API, health/server info and raw workspace files live on the tango server
+    location ~ ^/(tango|ws|server-info|health)(/|$) {
+        proxy_pass $tango_backend;
+        proxy_http_version 1.1;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Connection "";
+        proxy_ssl_server_name on;
+
+        # Run progress is streamed over SSE: pass it through unbuffered
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+
+    # Hashed build output never changes under the same name
+    location /static/ {
+        expires 1y;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Client-side routes (including /assets/*) all load the SPA shell
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+}

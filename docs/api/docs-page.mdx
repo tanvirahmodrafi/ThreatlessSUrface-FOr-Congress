@@ -1,0 +1,118 @@
+---
+title: "Docs Page"
+description: "Public pitch deck and technical documentation with an admin-controlled publishing window"
+---
+
+# Docs Page
+
+The web UI serves a pitch deck plus technical documentation at `/docs`. The two
+public endpoints below need no authentication; they answer `403` whenever the
+admin has switched the page off or the current time is outside its publishing
+window. The admin endpoints require the `admin` role or higher.
+
+On first use the window defaults to **June 10 00:00 – June 14 23:59:59 UTC** of
+the next such window that has not closed yet. Platform counts (scans, assets,
+findings, users, events) are only included publicly when `show_live_stats` is on.
+The per-endpoint route list (`live.api_groups`) is never public: it would map the
+server's attack surface, so only the admin preview returns it.
+
+## Get the Page (public)
+
+```bash
+curl http://localhost:8002/tango/api/docs
+```
+
+**Response (open):**
+```json
+{
+  "available": true,
+  "server_time": "2027-06-11T09:00:00Z",
+  "window": { "start_at": "2027-06-10T00:00:00Z", "end_at": "2027-06-14T23:59:59Z" },
+  "document": { "content": { "product": {}, "team": {}, "sections": [] }, "version": 3, "published_at": "2027-06-09T18:00:00Z" },
+  "changelog": [{ "version": 3, "note": "Added team", "created_at": "2027-06-09T18:00:00Z" }],
+  "live": { "engine_version": "v5.5.5", "api_total": 148, "step_types": [], "runners": [] }
+}
+```
+
+**Response (closed, `403`):** `reason` is `disabled`, `scheduled` or `ended`.
+```json
+{ "available": false, "reason": "scheduled", "server_time": "2026-11-19T16:53:02Z", "window": { "start_at": "2027-06-10T00:00:00Z", "end_at": "2027-06-14T23:59:59Z" } }
+```
+
+Both public endpoints are rate limited to 60 requests per minute per IP, and the
+platform counts are cached for 30 seconds.
+
+## Get Live Data Only (public)
+
+The page polls this to keep its live blocks current. Same gate as above.
+
+```bash
+curl http://localhost:8002/tango/api/docs/live
+```
+
+---
+
+## Admin: State
+
+Settings, the editable content (draft, else published, else the built-in
+default) and the latest draft and published revisions.
+
+```bash
+curl http://localhost:8002/tango/api/docs/admin -H "Authorization: Bearer $TOKEN"
+```
+
+## Admin: Preview
+
+The page as visitors would see it, whatever the window, with platform counts.
+`source` is `draft` (default; falls back to published) or `published`.
+
+```bash
+curl "http://localhost:8002/tango/api/docs/admin/preview?source=draft" -H "Authorization: Bearer $TOKEN"
+```
+
+## Admin: Visibility and Schedule
+
+Replaces the settings. `null` leaves that side of the window open; the end must
+be after the start.
+
+```bash
+curl -X PUT http://localhost:8002/tango/api/docs/admin/settings \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"enabled": true, "start_at": "2027-06-10T00:00:00Z", "end_at": "2027-06-14T23:59:59Z", "show_live_stats": false}'
+```
+
+## Admin: Save Draft
+
+```bash
+curl -X PUT http://localhost:8002/tango/api/docs/admin/draft \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"content": {"product": {"name": "Threatless Surface"}, "team": {"members": []}, "sections": []}}'
+```
+
+Content is validated: section anchors must be unique lowercase slugs, groups are
+`pitch` or `technical`, feature statuses are `live`, `beta`, `upcoming` or
+`planned`, and team photos must be PNG/JPEG/WebP data URLs or `https://` URLs.
+Documents are capped at 3 MB.
+
+## Admin: Publish
+
+Publishes `content` if sent, else the saved draft, as the next version, then
+clears the draft. `note` appears in the public changelog.
+
+```bash
+curl -X POST http://localhost:8002/tango/api/docs/admin/publish \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"note": "Added team photos"}'
+```
+
+## Admin: Versions
+
+```bash
+curl http://localhost:8002/tango/api/docs/admin/revisions -H "Authorization: Bearer $TOKEN"
+
+# Copy a published version into the draft (does not change what is live)
+curl -X POST http://localhost:8002/tango/api/docs/admin/revisions/2/restore -H "Authorization: Bearer $TOKEN"
+```
+
+Settings changes, publishes and restores are written to the audit log as
+`docs.settings_updated`, `docs.published` and `docs.restored`.

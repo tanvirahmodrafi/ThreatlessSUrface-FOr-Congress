@@ -1,0 +1,133 @@
+kind: module
+name: tango-lab-access-bypass
+description: Lab profile of Tango 403 bypass testing, parsing, import and artifacts;
+  protocol branches excluded by selected lab scope
+tags: asm-lab,bypass,access-control,vulnerability
+params:
+- name: profile
+  default: full
+- name: reducedScope
+  default: "false"
+- name: httpFingerprintJsonFile
+  default: '{{Output}}/fingerprint/http-fingerprint-{{TargetSpace}}.jsonl'
+- name: forbidden403File
+  default: '{{Output}}/access-bypass/forbidden-403-{{TargetSpace}}.txt'
+- name: bypassOutputFile
+  default: '{{Output}}/access-bypass/bypass-403-{{TargetSpace}}.txt'
+- name: bypassVulnsJsonlFile
+  default: '{{Output}}/access-bypass/vulns-{{TargetSpace}}.jsonl'
+- name: bypassSummaryFile
+  default: '{{Output}}/access-bypass/summary-{{TargetSpace}}.md'
+dependencies:
+  variables:
+  - name: Target
+    type: string
+    required: true
+reports:
+- name: bypass-403
+  path: '{{bypassOutputFile}}'
+  type: text
+  description: 403 bypass results
+- name: bypass-vulns
+  path: '{{bypassVulnsJsonlFile}}'
+  type: jsonl
+  description: Unified access bypass vulnerability findings
+steps:
+- name: create-output-folder
+  type: function
+  log: Creating access-bypass output folder
+  functions:
+  - create_folder("{{Output}}/access-bypass")
+- name: extract-403-urls
+  type: bash
+  log: Extracting URLs that returned 403 Forbidden
+  pre_condition: file_exists("{{httpFingerprintJsonFile}}")
+  commands:
+  - |
+    cat {{httpFingerprintJsonFile}} \
+      | jq -r 'select(.status_code == 403) | .url' 2>/dev/null \
+      | sort -u > {{forbidden403File}} || true
+  on_error:
+  - action: continue
+- name: bypass-403-testing
+  type: bash
+  log: Running 403 bypass techniques on forbidden URLs
+  pre_condition: file_exists("{{forbidden403File}}") && file_length("{{forbidden403File}}")
+    > 0 && command_exists("nomore403") && "{{reducedScope}}" != "true"
+  commands:
+  - |
+    while IFS= read -r url; do
+      [ -z "$url" ] && continue
+      nomore403 -u "$url" 2>/dev/null \
+        | grep -v "^$" \
+        >> {{bypassOutputFile}} || true
+    done < {{forbidden403File}}
+  on_error:
+  - action: continue
+- name: parse-403-bypass-results
+  type: bash
+  log: Parsing 403 bypass results into structured findings
+  pre_condition: file_exists("{{bypassOutputFile}}") && file_length("{{bypassOutputFile}}")
+    > 0
+  commands:
+  - |
+    grep -iE "200|30[12378]" {{bypassOutputFile}} 2>/dev/null | while IFS= read -r line; do
+      url=$(echo "$line" | awk '{print $1}')
+      status=$(echo "$line" | grep -oE '[0-9]{3}' | head -1)
+      method=$(echo "$line" | awk '{print $NF}')
+      host=$(echo "$url" | sed 's|https\?://||' | cut -d/ -f1)
+      printf '{"template-id":"403-bypass-nomore403","host":"%s","matched-at":"%s","info":{"name":"403 Bypass via %s (HTTP %s)","severity":"medium","description":"Access control bypass on 403 Forbidden URL using %s technique","tags":["403-bypass","access-control","nomore403"],"classification":{"cwe-id":["CWE-284"]}}}\n' \
+        "$host" "$url" "$method" "${status:-0}" "$method" \
+        >> {{bypassVulnsJsonlFile}}
+    done || true
+  on_error:
+  - action: continue
+- name: generate-summary
+  type: bash
+  log: Generating access bypass summary report
+  commands:
+  - |
+    > {{bypassSummaryFile}}
+    echo "# 403 Access Bypass — {{Target}}" >> {{bypassSummaryFile}}
+    echo "" >> {{bypassSummaryFile}}
+    forbidden_count=0
+    bypass_count=0
+    [ -s "{{forbidden403File}}" ] && forbidden_count=$(wc -l < {{forbidden403File}} | tr -d ' ')
+    [ -s "{{bypassOutputFile}}" ] && bypass_count=$(grep -ciE "200|30[12378]" {{bypassOutputFile}} 2>/dev/null || true)
+    echo "## Summary" >> {{bypassSummaryFile}}
+    echo "- **403 URLs selected:** ${forbidden_count}" >> {{bypassSummaryFile}}
+    echo "- **Candidate bypass output lines:** ${bypass_count:-0}" >> {{bypassSummaryFile}}
+    echo "- This profile assesses 403 bypass only; inspect step status and raw evidence before accepting findings." >> {{bypassSummaryFile}}
+    echo "" >> {{bypassSummaryFile}}
+    if [ -s "{{bypassVulnsJsonlFile}}" ]; then
+      total=$(wc -l < {{bypassVulnsJsonlFile}} | tr -d ' ')
+      echo "## Candidate Findings (${total} total)" >> {{bypassSummaryFile}}
+      echo "" >> {{bypassSummaryFile}}
+      echo "| Type | URL | Severity | Source |" >> {{bypassSummaryFile}}
+      echo "|------|-----|----------|--------|" >> {{bypassSummaryFile}}
+      cat {{bypassVulnsJsonlFile}} | jq -r '
+        "| \(.["template-id"]) | \(.["matched-at"]) | \(.info.severity) | \(.info.name) |"
+      ' 2>/dev/null >> {{bypassSummaryFile}} || true
+    else
+      echo "No candidate findings recorded. Confirm the scanner ran before interpreting this result." >> {{bypassSummaryFile}}
+    fi
+  on_error:
+  - action: continue
+- name: import-bypass-findings
+  type: function
+  log: Importing access bypass findings to database
+  pre_condition: file_exists("{{bypassVulnsJsonlFile}}") && file_length("{{bypassVulnsJsonlFile}}")
+    > 0
+  functions:
+  - db_import_vuln_from_file("{{TargetSpace}}", "{{bypassVulnsJsonlFile}}")
+  - db_total_vulns("{{bypassVulnsJsonlFile}}")
+  on_error:
+  - action: continue
+- name: store-bypass-artifacts
+  type: function
+  log: Registering access bypass artifacts
+  functions:
+  - store_artifact("{{bypassVulnsJsonlFile}}")
+  - store_artifact("{{bypassSummaryFile}}")
+  on_error:
+  - action: continue

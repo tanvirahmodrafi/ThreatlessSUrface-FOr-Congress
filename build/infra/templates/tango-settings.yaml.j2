@@ -1,0 +1,56 @@
+# Tango Configuration (Ansible-managed)
+# ==========================================
+# WARNING: This file is managed by Ansible. Local changes will be overwritten.
+
+# Environment Paths
+environments:
+  arsenal: "{{ '{{home}}' }}/arsenal"
+  data: "{{ '{{home}}' }}/data"
+  configs: "{{ '{{home}}' }}/configs"
+  workspaces: {{ tango_workspaces_dir }}
+  workflows: "{{ '{{home}}' }}/workflows"
+  snapshot: "{{ '{{home}}' }}/snapshot"
+
+# Database - SQLite
+database:
+  db_engine: sqlite
+  db_path: "{{ '{{home}}' }}/tango.db"
+  connection_timeout: 60
+
+# Server
+server:
+  host: "{{ tango_server_host }}"
+  port: {{ tango_server_port }}
+  ui_path: "{{ '{{home}}' }}/ui/"
+  workspace_prefix_key: ""
+
+  jwt:
+    secret_signing_key: "{{ tango_jwt_secret }}"
+    expiration_minutes: {{ tango_jwt_expiration_minutes }}
+
+# Scan Tactic
+scan_tactic:
+  aggressive: {{ tango_threads_aggressive }}
+  default: {{ tango_threads_default }}
+  gently: {{ tango_threads_gently }}
+{% if tango_telegram_enabled %}
+
+# Notifications
+notification:
+  telegram:
+    enabled: true
+    bot_token: "{{ tango_telegram_bot_token }}"
+    chat_id: "{{ tango_telegram_chat_id }}"
+{% endif %}
+{% if tango_global_variables | length > 0 %}
+
+# Global Variables
+global_variables:
+{% for var in tango_global_variables %}
+  - name: "{{ var.name }}"
+    value: "{{ var.value }}"
+{% if var.as_env is defined %}
+    as_env: {{ var.as_env | lower }}
+{% endif %}
+{% endfor %}
+{% endif %}

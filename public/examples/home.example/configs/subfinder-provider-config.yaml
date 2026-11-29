@@ -1,0 +1,50 @@
+# Subfinder Provider Configuration
+# Add your API keys below to enable passive subdomain enumeration sources.
+# See: https://github.com/projectdiscovery/subfinder
+
+binaryedge:
+  - ""
+bufferover:
+  - ""
+censys:
+  - ""
+certspotter:
+  - ""
+chaos:
+  - ""
+chinaz:
+  - ""
+dnsdb:
+  - ""
+fofa:
+  - ""
+fullhunt:
+  - ""
+github:
+  - ""
+hunter:
+  - ""
+intelx:
+  - ""
+netlas:
+  - ""
+passivetotal:
+  - ""
+quake:
+  - ""
+robtex:
+  - ""
+securitytrails:
+  - ""
+shodan:
+  - ""
+threatbook:
+  - ""
+urlscan:
+  - ""
+virustotal:
+  - ""
+whoisxmlapi:
+  - ""
+zoomeye:
+  - ""

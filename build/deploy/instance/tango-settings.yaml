@@ -1,0 +1,60 @@
+# Tango settings shared by every single-tenant customer instance.
+#
+# Mounted read-only at /root/tango-core/config.yaml. It must replace that file
+# (not sit beside it as tango-settings.yaml): the server always prefers
+# config.yaml, and the image's own config.yaml carries build-time credentials
+# that would otherwise be identical across every customer.
+#
+# This file holds NO secrets and NO customer-specific values: it is mounted
+# read-only into every instance. Per-customer values (login, JWT secret, API
+# key, workspace prefix, run cap) come from the instance's .env through the
+# TANGO_* environment overrides, e.g.
+#
+#   server.jwt.secret_signing_key   -> TANGO_SERVER_JWT_SECRET_SIGNING_KEY
+#   server.max_concurrent_runs      -> TANGO_SERVER_MAX_CONCURRENT_RUNS
+
+environments:
+  arsenal: "{{home}}/arsenal"
+  data: "{{home}}/data"
+  configs: "{{home}}/configs"
+  # Persistent volume: scan output plus each workspace's scan.db
+  workspaces: /root/workspaces-tango
+  workflows: "{{home}}/workflows"
+  # Persistent volume
+  snapshot: /data/snapshot
+
+database:
+  db_engine: sqlite
+  # Persistent volume. Kept outside {{home}} (/root/tango-core) so the image's
+  # workflows and tools are refreshed on upgrade instead of being shadowed.
+  db_path: /data/tango.db
+  connection_timeout: 60
+
+server:
+  host: "0.0.0.0"
+  port: 8002
+  # Set per instance via TANGO_SERVER_WORKSPACE_PREFIX_KEY
+  workspace_prefix_key: ""
+  # Login is the superadmin from each instance's TANGO_SUPERADMIN_USERNAME and
+  # TANGO_SUPERADMIN_PASSWORD; there are no settings-file users.
+  jwt:
+    # Set per instance via TANGO_SERVER_JWT_SECRET_SIGNING_KEY. It also derives
+    # the key that encrypts stored auth profiles: never rotate it on a live
+    # instance or those credentials become unreadable.
+    secret_signing_key: ""
+    expiration_minutes: 1440
+  license: "single-tenant"
+  # API-key auth (x-tango-api-key) is enabled per instance via
+  # TANGO_SERVER_ENABLED_AUTH_API / TANGO_SERVER_AUTH_API_KEY
+  enabled_auth_api: false
+  auth_api_key: ""
+  # Only the instance's own subdomain talks to it (UI is same-origin)
+  cors_allowed_origins: "reflect-origin"
+  # Per-instance cap on simultaneous runs; overridden by
+  # TANGO_SERVER_MAX_CONCURRENT_RUNS from .env
+  max_concurrent_runs: 2
+
+scan_tactic:
+  aggressive: 50
+  default: 20
+  gently: 5

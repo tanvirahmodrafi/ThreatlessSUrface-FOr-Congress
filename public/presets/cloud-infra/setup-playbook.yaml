@@ -1,0 +1,133 @@
+---
+# Tango Worker Setup Playbook
+# This playbook installs tango and its dependencies on cloud workers.
+# Customize this file to fit your setup needs.
+#
+# Usage:
+#   ansible-playbook -i inventory.ini setup-playbook.yaml
+#
+# This playbook is auto-run by `tango cloud run` when ansible is enabled
+# in cloud-settings.yaml:
+#   setup:
+#     ansible:
+#       enabled: true
+
+- name: Setup Tango Workers
+  hosts: tango_workers
+  become: yes
+  gather_facts: yes
+
+  vars:
+    tango_user: "{{ ansible_user }}"
+    tango_home: "/home/{{ tango_user }}"
+    tango_base: "{{ tango_home }}/tango-core"
+    tango_bin: "{{ tango_home }}/.local/bin"
+    # Override these via cloud-settings.yaml extra_vars
+    tango_version: "latest"
+    install_optional_binaries: false
+
+  tasks:
+    # ---------------------------------------------------------------
+    # System Dependencies
+    # ---------------------------------------------------------------
+    - name: Update apt cache
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Install system dependencies
+      apt:
+        name:
+          - curl
+          - git
+          - tmux
+          - unzip
+          - jq
+          - build-essential
+          - chromium-browser
+        state: present
+
+    # ---------------------------------------------------------------
+    # Install Tango
+    # ---------------------------------------------------------------
+    - name: Check if tango is already installed
+      stat:
+        path: "{{ tango_bin }}/tango"
+      register: tango_binary
+
+    - name: Install tango CLI
+      become_user: "{{ tango_user }}"
+      shell: |
+        curl -fsSL https://www.tango.org/install.sh | bash
+      args:
+        creates: "{{ tango_bin }}/tango"
+      environment:
+        HOME: "{{ tango_home }}"
+        PATH: "{{ tango_bin }}:{{ tango_home }}/go/bin:/usr/local/go/bin:{{ ansible_env.PATH }}"
+
+    # ---------------------------------------------------------------
+    # Install Base & Workflows
+    # ---------------------------------------------------------------
+    - name: Check if tango base exists
+      stat:
+        path: "{{ tango_base }}/workflows"
+      register: tango_base_dir
+
+    - name: Install tango base and workflows
+      become_user: "{{ tango_user }}"
+      shell: |
+        export PATH="{{ tango_bin }}:{{ tango_home }}/go/bin:/usr/local/go/bin:$PATH"
+        tango install base --preset
+      when: not tango_base_dir.stat.exists
+      environment:
+        HOME: "{{ tango_home }}"
+
+    # ---------------------------------------------------------------
+    # Install Security Binaries
+    # ---------------------------------------------------------------
+    - name: Install tango binaries
+      become_user: "{{ tango_user }}"
+      shell: |
+        export PATH="{{ tango_bin }}:{{ tango_base }}/external-binaries:{{ tango_home }}/go/bin:/usr/local/go/bin:$PATH"
+        tango install binary --all {{ '--install-optional' if install_optional_binaries else '' }}
+      environment:
+        HOME: "{{ tango_home }}"
+
+    - name: Configure PATH in bashrc
+      become_user: "{{ tango_user }}"
+      shell: |
+        export PATH="{{ tango_bin }}:{{ tango_base }}/external-binaries:{{ tango_home }}/go/bin:/usr/local/go/bin:$PATH"
+        tango install env
+      environment:
+        HOME: "{{ tango_home }}"
+
+    # ---------------------------------------------------------------
+    # Verify Installation
+    # ---------------------------------------------------------------
+    - name: Verify tango installation
+      become_user: "{{ tango_user }}"
+      shell: |
+        export PATH="{{ tango_bin }}:{{ tango_base }}/external-binaries:{{ tango_home }}/go/bin:/usr/local/go/bin:$PATH"
+        tango --version
+      register: tango_version_output
+      environment:
+        HOME: "{{ tango_home }}"
+
+    - name: Display tango version
+      debug:
+        msg: "Tango installed: {{ tango_version_output.stdout }}"
+
+    - name: Run tango health check
+      become_user: "{{ tango_user }}"
+      shell: |
+        export PATH="{{ tango_bin }}:{{ tango_base }}/external-binaries:{{ tango_home }}/go/bin:/usr/local/go/bin:$PATH"
+        tango health
+      register: health_output
+      ignore_errors: yes
+      environment:
+        HOME: "{{ tango_home }}"
+
+    - name: Display health check result
+      debug:
+        msg: "{{ health_output.stdout_lines[-5:] }}"
+      when: health_output.stdout_lines | length > 0

@@ -1,0 +1,348 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/sora";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: 'Sora Variable', 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Manrope Variable', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+    --color-brand: var(--brand);
+    --color-brand-hover: var(--brand-hover);
+    --color-brand-ink: var(--brand-ink);
+    --color-border-strong: var(--border-strong);
+    --color-quiet: var(--quiet);
+    --color-surface-2: var(--surface-2);
+    --color-surface-3: var(--surface-3);
+    --color-positive: var(--positive);
+    --color-negative: var(--negative);
+    --color-warning: var(--warning);
+    --color-info: var(--info);
+    --color-chart-line: var(--chart-line);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Threatless palette (from the Visual Identity Specification): black / white /
+   Safe Green #12B24B. Dark is the default; light is opt-in via components/theme-provider.tsx. */
+:root {
+    --radius: 0.625rem;
+    --brand: #12b24b;
+    --brand-hover: #1ac659;
+    --brand-ink: #06190d;
+
+    --background: #f4f6f5;
+    --foreground: #18231f;
+    --card: #ffffff;
+    --card-foreground: #18231f;
+    --popover: #ffffff;
+    --popover-foreground: #18231f;
+    --primary: #12b24b;
+    --primary-foreground: #06190d;
+    --secondary: #f0f4f2;
+    --secondary-foreground: #18231f;
+    --muted: #f0f4f2;
+    --muted-foreground: #5b6c64;
+    --accent: #f0f4f2;
+    --accent-foreground: #18231f;
+    --destructive: #b63742;
+    --border: #dfe5e1;
+    --border-strong: #ccd7d0;
+    --input: #dfe5e1;
+    --ring: #12b24b;
+    --quiet: #82918a;
+    --surface-2: #f8faf9;
+    --surface-3: #f0f4f2;
+
+    --positive: #08743a;
+    --negative: #b63742;
+    --warning: #986313;
+    --info: #265ea3;
+    --chart-line: #0b6433;
+
+    --chart-1: #12b24b;
+    --chart-2: #265ea3;
+    --chart-3: #986313;
+    --chart-4: #b63742;
+    --chart-5: #7751b4;
+
+    --sidebar: #ffffff;
+    --sidebar-foreground: #5b6c64;
+    --sidebar-primary: #12b24b;
+    --sidebar-primary-foreground: #06190d;
+    --sidebar-accent: #f0f4f2;
+    --sidebar-accent-foreground: #18231f;
+    --sidebar-border: #dfe5e1;
+    --sidebar-ring: #12b24b;
+}
+
+.dark {
+    --background: #0b0f13;
+    --foreground: #edf2f0;
+    --card: #12181e;
+    --card-foreground: #edf2f0;
+    --popover: #12181e;
+    --popover-foreground: #edf2f0;
+    --primary: #12b24b;
+    --primary-foreground: #06190d;
+    --secondary: #1d252c;
+    --secondary-foreground: #edf2f0;
+    --muted: #171e25;
+    --muted-foreground: #9ba9aa;
+    --accent: #1d252c;
+    --accent-foreground: #edf2f0;
+    --destructive: #ed7781;
+    --border: #29323a;
+    --border-strong: #39434b;
+    --input: #29323a;
+    --ring: #12b24b;
+    --quiet: #728184;
+    --surface-2: #171e25;
+    --surface-3: #1d252c;
+
+    --positive: #63d59a;
+    --negative: #ed7781;
+    --warning: #e8b66c;
+    --info: #7cafe8;
+    --chart-line: #12b24b;
+
+    --sidebar: #0e1217;
+    --sidebar-foreground: #9ba9aa;
+    --sidebar-primary: #12b24b;
+    --sidebar-primary-foreground: #06190d;
+    --sidebar-accent: #1d252c;
+    --sidebar-accent-foreground: #edf2f0;
+    --sidebar-border: #29323a;
+    --sidebar-ring: #12b24b;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+    }
+  html {
+    @apply font-sans;
+    }
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 40%, transparent);
+    }
+}
+
+@utility eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+/* ------------------------------------------------------------------------
+   Engine page tokens. The pages ported from the Tango dashboard speak a
+   slightly larger vocabulary (tone chips, surface ladder, control radius…).
+   Every name below resolves onto the Threatless palette above, so those
+   pages pick up the same identity with no per-page restyling.
+   ------------------------------------------------------------------------ */
+:root {
+    --purple: #7751b4;
+    --pink: #a63664;
+    --cyan: #006a73;
+    --orange: #984918;
+}
+
+.dark {
+    --purple: #a795dd;
+    --pink: #dd8fb2;
+    --cyan: #59bdb2;
+    --orange: #e0a065;
+}
+
+:root {
+    --destructive-foreground: #ffffff;
+    --soft-mix: 14%;
+
+    /* Names the dashboard components and AG Grid theme reference directly. */
+    --og-border: var(--border);
+    --og-border-subtle: color-mix(in oklab, var(--border) 60%, var(--card));
+    --og-border-strong: var(--border-strong);
+    --og-text-faint: var(--quiet);
+    --og-text-body: var(--foreground);
+    --og-negative: var(--negative);
+    --og-warning: var(--warning);
+    --og-info: var(--info);
+    --og-orange: var(--orange);
+
+    --wash-primary: color-mix(in oklab, var(--brand) 8%, var(--card));
+    --wash-warning: color-mix(in oklab, var(--warning) 8%, var(--card));
+    --wash-destructive: color-mix(in oklab, var(--negative) 8%, var(--card));
+}
+
+.dark {
+    --destructive-foreground: #1a0b0d;
+    --soft-mix: 20%;
+}
+
+@theme inline {
+    --font-serif: var(--font-heading);
+    --font-display: var(--font-heading);
+    --font-figure: var(--font-sans);
+    --font-body: var(--font-sans);
+
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    /* Surface and text ladder */
+    --color-page: var(--background);
+    --color-surface: var(--background);
+    --color-raised: var(--card);
+    --color-sunken: var(--surface-2);
+    --color-ink: var(--foreground);
+    --color-body: var(--foreground);
+    --color-faint: var(--quiet);
+    --color-border-subtle: var(--og-border-subtle);
+    --color-track: var(--surface-3);
+
+    /* Tone chips: a soft fill plus a mark that reads on it */
+    --color-primary-fg: var(--positive);
+    --color-primary-soft: color-mix(in oklab, var(--brand) var(--soft-mix), var(--card));
+    --color-primary-soft-fg: var(--positive);
+    --color-success: var(--positive);
+    --color-success-soft: color-mix(in oklab, var(--positive) var(--soft-mix), var(--card));
+    --color-destructive-soft: color-mix(in oklab, var(--negative) var(--soft-mix), var(--card));
+    --color-warning-soft: color-mix(in oklab, var(--warning) var(--soft-mix), var(--card));
+    --color-info-soft: color-mix(in oklab, var(--info) var(--soft-mix), var(--card));
+    --color-purple: var(--purple);
+    --color-purple-soft: color-mix(in oklab, var(--purple) var(--soft-mix), var(--card));
+    --color-pink: var(--pink);
+    --color-pink-soft: color-mix(in oklab, var(--pink) var(--soft-mix), var(--card));
+    --color-cyan: var(--cyan);
+    --color-cyan-soft: color-mix(in oklab, var(--cyan) var(--soft-mix), var(--card));
+    --color-orange: var(--orange);
+    --color-orange-soft: color-mix(in oklab, var(--orange) var(--soft-mix), var(--card));
+
+    --color-primary-wash: var(--wash-primary);
+    --color-warning-wash: var(--wash-warning);
+    --color-destructive-wash: var(--wash-destructive);
+
+    --color-seq-1: color-mix(in oklab, var(--brand) 25%, var(--card));
+    --color-seq-2: color-mix(in oklab, var(--brand) 50%, var(--card));
+    --color-seq-3: color-mix(in oklab, var(--brand) 75%, var(--card));
+    --color-seq-4: var(--brand);
+
+    --radius-frame: var(--radius-xl);
+    --radius-card: var(--radius-xl);
+    --radius-control: var(--radius-lg);
+    --radius-pill: 999px;
+
+    --shadow-glow:
+        0 0 0 1px color-mix(in oklab, var(--primary) 30%, transparent),
+        0 0 18px -6px color-mix(in oklab, var(--primary) 70%, transparent);
+}
+
+@theme {
+    --text-2xs: 10.5px;
+    --text-2xs--line-height: 1.45;
+    --text-md: 13.5px;
+    --text-md--line-height: 1.45;
+    --spacing-gutter: 18px;
+    --tracking-label: 0.08em;
+}
+
+.glow-card {
+    transition: box-shadow 200ms ease-out, border-color 200ms ease-out;
+}
+.glow-card:hover {
+    box-shadow: var(--shadow-glow);
+}
+
+/* AG Grid details its parameter API (components/ui/data-grid.tsx) has no word for. */
+.og-grid .ag-header-cell-text {
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-label);
+}
+.og-grid .ag-cell,
+.og-grid .ag-header-cell {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+.og-grid .ag-cell {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+}
+/* Let long cell content shrink and ellipsise instead of painting over the next column. */
+.og-grid .ag-cell-wrapper,
+.og-grid .ag-cell-value {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+}
+/* Severity rail: rows opt in with getRowClass. */
+.og-grid .ag-row {
+    box-shadow: inset 2px 0 0 transparent;
+}
+.og-grid .ag-row.og-sev-critical { box-shadow: inset 2px 0 0 var(--og-negative); }
+.og-grid .ag-row.og-sev-high { box-shadow: inset 2px 0 0 var(--og-orange); }
+.og-grid .ag-row.og-sev-medium { box-shadow: inset 2px 0 0 var(--og-warning); }
+.og-grid .ag-row.og-sev-low { box-shadow: inset 2px 0 0 var(--og-info); }
+.og-grid .ag-row.og-sev-info { box-shadow: inset 2px 0 0 var(--og-border); }
+.og-grid .ag-root-wrapper {
+    border: 0;
+}
+.og-grid .ag-header {
+    min-height: unset;
+}
+
+/* React Flow ships unlayered CSS, which beats Tailwind's layered utilities, so
+   theme its controls through the variables it reads instead. */
+.react-flow {
+    --xy-controls-button-background-color: var(--card);
+    --xy-controls-button-background-color-hover: var(--muted);
+    --xy-controls-button-color: var(--foreground);
+    --xy-controls-button-color-hover: var(--foreground);
+    --xy-controls-button-border-color: var(--border);
+    --xy-minimap-background-color: var(--card);
+    --xy-attribution-background-color: transparent;
+}

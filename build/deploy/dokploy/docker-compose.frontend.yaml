@@ -1,0 +1,36 @@
+# Tango web UI on Dokploy: nginx serving the built Frontend/ and proxying the
+# API paths (/tango, /ws, /health, /server-info) to the tango server, so the
+# browser only ever talks to this one origin.
+#
+# In Dokploy: create a second Compose service from this repository with
+# "Compose Path" ./build/deploy/dokploy/docker-compose.frontend.yaml, and add
+# the public domain here: service "frontend", port 80.
+
+services:
+  frontend:
+    # To pull a prebuilt image instead of building on the VPS: run the
+    # "deploy-images" GitHub Actions workflow, make the GHCR package pullable,
+    # then comment out the build: block and uncomment this:
+    # image: ${TANGO_FRONTEND_IMAGE:-ghcr.io/threatlesshq/tango-frontend:latest}
+    build:
+      context: ../../../Frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_WORKSPACE_PREFIX_KEY: ${VITE_WORKSPACE_PREFIX_KEY:-}
+    restart: unless-stopped
+    environment:
+      # The backend's alias on dokploy-network (docker-compose.backend.yaml)
+      TANGO_BACKEND_URL: ${TANGO_BACKEND_URL:-http://tango-backend:8002}
+    expose:
+      - "80"
+    networks:
+      - dokploy-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+networks:
+  dokploy-network:
+    external: true
