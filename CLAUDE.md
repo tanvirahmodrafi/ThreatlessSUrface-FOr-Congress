@@ -2,6 +2,12 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Repository
+
+- **Remote**: `origin` → https://github.com/tanvirahmodrafi/ThreatlessSUrface-FOr-Congress.git (private)
+- **Default branch**: `main`
+- History starts fresh at the "first commit" import; there is no upstream history from the original Tango repo.
+
 ## Build and Test Commands
 
 ```bash
