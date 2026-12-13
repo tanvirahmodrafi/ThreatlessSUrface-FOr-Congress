@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:mock": "VITE_USE_MOCK=true VITE_DISABLE_LOGIN=true vite",
+    "dev:mock": "vite --mode mock",
+    "dev:login": "vite --mode mock-login",
     "dev:nologin": "VITE_DISABLE_LOGIN=true vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
