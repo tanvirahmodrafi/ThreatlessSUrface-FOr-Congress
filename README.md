@@ -112,6 +112,7 @@ Three agent step types for different integration patterns:
 
 ### REST API and Dashboard
 
+- [CVE alerts and read-only MCP](docs/cve-intelligence-summary.md) with a worked example of graph retrieval and email digests. See the [setup guide](docs/cve-intelligence.md).
 - Full REST API built on Fiber with JWT authentication
 - Endpoints for runs, workflows, schedules, assets, vulnerabilities, orgs, functions, snapshots, and event logs
 - OpenAI-compatible chat completions endpoint for agent interactions

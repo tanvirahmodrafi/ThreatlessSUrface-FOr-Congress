@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/ThreatlessHQ/tango/v5/internal/core"
 	"github.com/ThreatlessHQ/tango/v5/internal/database"
 	"github.com/ThreatlessHQ/tango/v5/internal/distributed"
+	"github.com/ThreatlessHQ/tango/v5/internal/intelligence"
 	oslogger "github.com/ThreatlessHQ/tango/v5/internal/logger"
 	"github.com/ThreatlessHQ/tango/v5/internal/metrics"
 	"github.com/ThreatlessHQ/tango/v5/internal/terminal"
@@ -57,6 +59,9 @@ var cachedServerInfo struct {
 
 // Server represents the web server
 type Server struct {
+	mailer         *intelligence.Mailer
+	intel          *intelligence.Service
+	intelDone      chan struct{}
 	app            *fiber.App
 	config         *config.Config
 	configProvider handlers.ConfigProvider
@@ -265,6 +270,20 @@ func New(cfg *config.Config, opts *Options) (*Server, error) {
 	}
 
 	// Setup routes
+	if os.Getenv("TANGO_INTEL_ENABLED") == "true" {
+		service, err := intelligence.FromEnv(database.GetDB())
+		if err != nil {
+			cancelRuns()
+			return nil, err
+		}
+		s.intel = service
+		s.mailer, err = service.EnableMail()
+		if err != nil {
+			cancelRuns()
+			service.Close(context.Background())
+			return nil, err
+		}
+	}
 	s.setupRoutes()
 
 	// Start memory metrics collector if metrics are enabled
@@ -354,6 +373,9 @@ func (s *Server) setupRoutes() {
 	// Apply unified auth middleware (product JWT + API keys + legacy JWT).
 	// Always applied. In NoAuth (debug) mode, requests without a token get a
 	// synthetic super_admin context so role guards on engine routes pass.
+	if s.mailer != nil {
+		api.Post("/intelligence/mail/receipts", s.mailer.Webhook)
+	}
 	api.Use(product.UnifiedAuth(s.config, s.options.NoAuth))
 
 	api.Use(limiter.New(limiter.Config{
@@ -384,6 +406,13 @@ func (s *Server) setupRoutes() {
 
 	// Product layer routes (multi-user auth, user management, audit, plans)
 	productAPI := api.Group("/product")
+	if s.intel != nil {
+		handlers.RegisterIntelligence(productAPI, s.intel)
+	} else {
+		productAPI.Get("/intelligence/alerts", func(c *fiber.Ctx) error {
+			return c.Status(fiber.StatusNotFound).JSON(fiber.Map{"message": "CVE intelligence is disabled"})
+		})
+	}
 	productAPI.Post("/logout", product.Logout())
 	productAPI.Get("/me", product.GetMe())
 	productAPI.Post("/refresh", product.RefreshToken(s.config))
@@ -633,6 +662,13 @@ func (s *Server) StartEventReceiver() {
 
 // StartListener starts only the HTTP listener (event receiver already started).
 func (s *Server) StartListener(addr string) error {
+	if s.intel != nil {
+		s.intelDone = make(chan struct{})
+		go func() {
+			defer close(s.intelDone)
+			s.intel.Run(handlers.ServerContext())
+		}()
+	}
 	// Store any output folders not yet in the database (scans run before file
 	// storage existed, or imported workspaces). Incremental, so cheap on restart.
 	go func() {
@@ -643,7 +679,11 @@ func (s *Server) StartListener(addr string) error {
 			oslogger.Get().Warn("Failed to store workspace files in database", zap.Error(err))
 		}
 	}()
-	return s.app.Listen(addr)
+	err := s.app.Listen(addr)
+	if s.intel != nil {
+		s.cancelRuns()
+	}
+	return err
 }
 
 // Start starts the server (event receiver + HTTP listener).
@@ -667,7 +707,22 @@ func (s *Server) Shutdown() error {
 	if s.hotConfig != nil {
 		_ = s.hotConfig.Stop()
 	}
-	return s.app.Shutdown()
+	err := s.app.Shutdown()
+	s.stopIntel(context.Background())
+	return err
+}
+
+func (s *Server) stopIntel(ctx context.Context) {
+	if s.intel == nil {
+		return
+	}
+	if s.intelDone != nil {
+		select {
+		case <-s.intelDone:
+		case <-ctx.Done():
+		}
+	}
+	s.intel.Close(ctx)
 }
 
 // ShutdownWithContext gracefully shuts down the server with a context for timeout
@@ -684,7 +739,9 @@ func (s *Server) ShutdownWithContext(ctx context.Context) error {
 	if s.hotConfig != nil {
 		_ = s.hotConfig.Stop()
 	}
-	return s.app.ShutdownWithContext(ctx)
+	err := s.app.ShutdownWithContext(ctx)
+	s.stopIntel(ctx)
+	return err
 }
 
 // GetConfigProvider returns the config provider used by this server.

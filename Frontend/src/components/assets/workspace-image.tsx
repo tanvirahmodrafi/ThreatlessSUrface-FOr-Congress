@@ -66,15 +66,13 @@ export function WorkspaceImage({
         <img
           src={src}
           alt={alt}
-          className={cn("size-full", fit === "cover" ? "object-cover object-top" : "object-contain")}
+          className={cn("size-full motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in", fit === "cover" ? "object-cover object-top" : "object-contain")}
         />
       ) : failed ? (
         <div className="flex size-full items-center justify-center text-muted-foreground">
           <ImageOffIcon className="size-6" />
         </div>
-      ) : (
-        <div className="size-full animate-pulse" />
-      )}
+      ) : null}
     </div>
   );
 }

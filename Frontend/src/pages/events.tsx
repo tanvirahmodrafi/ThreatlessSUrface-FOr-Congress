@@ -342,7 +342,7 @@ export default function EventsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setClearOpen(false)} disabled={clearing}>
+            <Button variant="ghost" onClick={() => setClearOpen(false)} disabled={clearing}>
               Cancel
             </Button>
             <Button variant="destructive" onClick={handleClearTables} disabled={clearing} className="gap-2">

@@ -13,41 +13,18 @@ import {
   fetchArtifactContent,
   buildWorkspaceArtifactUrl,
 } from "@/lib/api/artifacts";
-import type { SortDirection } from "@/lib/api-types/asset";
 import type { Artifact } from "@/lib/api-types/artifact";
-import type { PaginatedResponse } from "@/lib/api-types/api";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
-import {
-  Select,
-  SelectTrigger,
-  SelectContent,
-  SelectItem,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SortableTableHead } from "@/components/ui/sortable-table-head";
-import { AnimatePresence, motion } from "motion/react";
+import { PageTabs } from "@/components/surface/page-tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import ReactMarkdown from "react-markdown";
-import {
-  Table,
-  TableHeader,
-  TableRow,
-  TableBody,
-  TableCell,
-} from "@/components/ui/table";
-import { EmptyState } from "@/components/shared/empty-state";
-import { TableSkeleton } from "@/components/shared/loading-skeleton";
-import { formatBytes } from "@/lib/utils";
+import { cn, formatBytes } from "@/lib/utils";
+import { OptionSelect } from "@/components/surface/option-select";
+import { PageHeader, Panel, Pill } from "@/components/surface/primitives";
+import { nextSort, RecordTable, Stacked, type Column, type Sort } from "@/components/surface/record-table";
+import { useLoad, usePage, usePageSize } from "@/hooks/use-load";
+import { useOrg } from "@/providers/org-provider";
 import {
   ArchiveIcon,
   BookCheckIcon,
@@ -55,26 +32,11 @@ import {
   ClipboardIcon,
   DownloadIcon,
   ExternalLinkIcon,
-  FileTextIcon,
-  FolderOpenIcon,
   LoaderIcon,
   RefreshCcwIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
-  ChevronRightIcon,
-  SearchIcon,
-  SearchXIcon,
-  TagIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-
-type ArtifactSortField =
-  | "name"
-  | "workspace"
-  | "artifactType"
-  | "contentType"
-  | "sizeBytes"
-  | "actions";
 
 function inferLanguage(contentType?: string): string {
   const v = (contentType ?? "").trim().toLowerCase();
@@ -145,29 +107,6 @@ function buildReportSrcDoc(inputHtml: string): string {
 </style></head><body>${safe}</body></html>`;
 }
 
-type BadgeVariant = React.ComponentProps<typeof Badge>["variant"];
-
-function artifactTypeVariant(value?: string): BadgeVariant {
-  const v = (value ?? "").trim().toLowerCase();
-  if (v === "report") return "info";
-  if (v === "output") return "cyan";
-  if (v === "state_file") return "orange";
-  if (v === "screenshot") return "purple";
-  return "secondary";
-}
-
-function contentTypeVariant(value?: string): BadgeVariant {
-  const v = (value ?? "").trim().toLowerCase();
-  if (v === "md" || v === "markdown") return "purple";
-  if (v === "json") return "cyan";
-  if (v === "yaml" || v === "yml") return "orange";
-  if (v === "log") return "warning";
-  if (v === "txt") return "secondary";
-  if (v === "folder") return "info";
-  if (v === "unknown") return "outline";
-  return "outline";
-}
-
 export default function InventoryArtifactsPage() {
   const { resolvedTheme } = useTheme();
   const [searchParams] = useSearchParams();
@@ -180,7 +119,6 @@ export default function InventoryArtifactsPage() {
   const [selectedContentType, setSelectedContentType] = React.useState<string>("all");
   const [search, setSearch] = React.useState<string>("");
   const [verifyExistOnly, setVerifyExistOnly] = React.useState<boolean>(true);
-  const [collapsedWorkspaces, setCollapsedWorkspaces] = React.useState<Record<string, boolean>>({});
 
   const [selectedArtifact, setSelectedArtifact] = React.useState<Artifact | null>(null);
   const [detailTab, setDetailTab] = React.useState<string>("details");
@@ -188,17 +126,26 @@ export default function InventoryArtifactsPage() {
   const [contentText, setContentText] = React.useState<string>("");
   const [contentError, setContentError] = React.useState<string>("");
 
-  const [artifactsResponse, setArtifactsResponse] =
-    React.useState<PaginatedResponse<Artifact> | null>(null);
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [page, setPage] = React.useState(1);
-  const [pageSize] = React.useState(20);
-  const forceNextRef = React.useRef<boolean>(false);
+  const orgId = useOrg().activeOrg?.uuid;
+  const [pageSize, setPageSize] = usePageSize();
+  const [page, setPage] = usePage(`${orgId}|${selectedWorkspace}|${selectedArtifactType}|${verifyExistOnly}`);
+  const [sortState, setSortState] = React.useState<Sort>({ field: "sizeBytes", direction: "desc" });
 
-  const [sortState, setSortState] = React.useState<{
-    field: ArtifactSortField | null;
-    direction: SortDirection;
-  }>({ field: "sizeBytes", direction: "desc" });
+  const loadList = React.useCallback(
+    () =>
+      fetchArtifacts({
+        page: page + 1,
+        pageSize,
+        verifyExist: verifyExistOnly ? true : undefined,
+        filters: {
+          workspace: selectedWorkspace === "all" ? undefined : selectedWorkspace,
+          artifactType: selectedArtifactType !== "all" ? selectedArtifactType : undefined,
+        },
+      }),
+    // The org is added server side; it is listed so that switching asks again.
+    [page, pageSize, selectedWorkspace, selectedArtifactType, verifyExistOnly, orgId] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const { data: artifactsResponse, error, loading: isLoading, refreshing, refresh } = useLoad(loadList);
 
   React.useEffect(() => {
     SyntaxHighlighter.registerLanguage("json", jsonLang);
@@ -206,49 +153,6 @@ export default function InventoryArtifactsPage() {
     SyntaxHighlighter.registerLanguage("markdown", markdownLang);
     SyntaxHighlighter.registerLanguage("xml", xmlLang);
   }, []);
-
-  const loadArtifacts = React.useCallback(
-    async () => {
-      try {
-        setIsLoading(true);
-        const effectiveWorkspace = selectedWorkspace === "all" ? undefined : selectedWorkspace;
-
-        const res = await fetchArtifacts({
-          page,
-          pageSize,
-          verifyExist: verifyExistOnly ? true : undefined,
-          filters: {
-            workspace: effectiveWorkspace,
-            artifactType:
-              selectedArtifactType !== "all" ? selectedArtifactType : undefined,
-          },
-        });
-
-        const tp = res.pagination?.totalPages ?? 0;
-        if (tp > 0 && page > tp) {
-          setPage(tp);
-          forceNextRef.current = true;
-          return;
-        }
-        setArtifactsResponse(res);
-      } catch (e) {
-        toast.error("Failed to load artifacts", {
-          description: e instanceof Error ? e.message : "",
-        });
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [page, pageSize, selectedWorkspace, selectedArtifactType, verifyExistOnly]
-  );
-
-  React.useEffect(() => {
-    const doLoad = async () => {
-      await loadArtifacts();
-      forceNextRef.current = false;
-    };
-    doLoad();
-  }, [loadArtifacts]);
 
   const openDetails = React.useCallback((a: Artifact) => {
     setSelectedArtifact(a);
@@ -341,115 +245,61 @@ export default function InventoryArtifactsPage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [artifactsResponse?.data]);
 
-  const totalItems = artifactsResponse?.pagination?.totalItems;
-  const totalPages = artifactsResponse?.pagination?.totalPages;
-  const artifacts = React.useMemo(() => {
-    return artifactsResponse?.data ?? [];
-  }, [artifactsResponse?.data]);
+  const artifacts = React.useMemo(() => artifactsResponse?.data ?? [], [artifactsResponse?.data]);
 
   const filteredArtifacts = React.useMemo(() => {
     let items = artifacts;
-    const ct = (selectedContentType ?? "all").trim().toLowerCase();
-    if (ct && ct !== "all") {
+    const ct = selectedContentType.trim().toLowerCase();
+    if (ct !== "all") {
       items = items.filter((a) => (a.contentType ?? "").trim().toLowerCase() === ct);
     }
-    const q = (search ?? "").trim().toLowerCase();
+    const q = search.trim().toLowerCase();
     if (q) {
-      items = items.filter((a) => {
-        const hay = [
-          a.name,
-          a.workspace,
-          a.artifactType,
-          a.contentType,
-          a.artifactPath,
-          a.description,
-          a.runId,
-        ]
+      items = items.filter((a) =>
+        [a.name, a.workspace, a.artifactType, a.contentType, a.artifactPath, a.description, a.runId]
           .filter(Boolean)
           .join(" ")
-          .toLowerCase();
-        return hay.includes(q);
-      });
+          .toLowerCase()
+          .includes(q)
+      );
     }
     return items;
   }, [artifacts, search, selectedContentType]);
 
-  const hasActiveFilters =
-    selectedWorkspace !== "all" ||
-    selectedArtifactType !== "all" ||
-    selectedContentType !== "all" ||
-    !!search.trim();
+  // Rows stay together by workspace; the chosen column orders them inside it.
+  const sortedArtifacts = React.useMemo(() => {
+    const way = sortState.direction === "asc" ? 1 : -1;
+    const field = sortState.field as "name" | "workspace" | "artifactType" | "contentType" | "sizeBytes";
+    return [...filteredArtifacts].sort((a, b) => {
+      const group = a.workspace.localeCompare(b.workspace);
+      if (group) return field === "workspace" ? group * way : group;
+      const [x, y] = [a[field], b[field]];
+      const cmp = typeof x === "number" && typeof y === "number" ? x - y : String(x ?? "").localeCompare(String(y ?? ""));
+      return (cmp || a.id.localeCompare(b.id)) * way;
+    });
+  }, [filteredArtifacts, sortState]);
 
-  const handleSort = React.useCallback((field: ArtifactSortField) => {
-    setSortState((prev) => ({
-      field,
-      direction: prev.field === field && prev.direction === "asc" ? "desc" : "asc",
-    }));
-  }, []);
-
-  const compareArtifacts = React.useCallback(
-    (a: Artifact, b: Artifact, field: ArtifactSortField, direction: SortDirection) => {
-      const factor = direction === "asc" ? 1 : -1;
-      const readField = (value: Artifact) => {
-        if (field === "actions") return value.name;
-        return value[field];
-      };
-      const av = readField(a);
-      const bv = readField(b);
-      let cmp = 0;
-
-      if (typeof av === "number" && typeof bv === "number") {
-        cmp = av - bv;
-      } else {
-        cmp = String(av ?? "").localeCompare(String(bv ?? ""));
-      }
-
-      if (cmp === 0) {
-        cmp = a.id.localeCompare(b.id);
-      }
-
-      return cmp * factor;
+  const columns: Column<Artifact>[] = [
+    { header: "Name", sort: "name", className: "w-[30%]", cell: (a) => <Stacked main={a.name} title={a.artifactPath} /> },
+    { header: "Workspace", sort: "workspace", className: "w-[20%] font-mono text-[11px]", cell: (a) => <span className="block truncate">{a.workspace}</span> },
+    { header: "Artifact Type", sort: "artifactType", className: "w-[15%]", cell: (a) => <Pill>{a.artifactType || "unknown"}</Pill> },
+    { header: "Content Type", sort: "contentType", className: "w-[15%]", cell: (a) => <span className="block truncate text-muted-foreground">{a.contentType || "unknown"}</span> },
+    { header: "Size", sort: "sizeBytes", className: "w-[10%] text-right tabular-nums", cell: (a) => formatBytes(a.sizeBytes || 0) },
+    {
+      header: "",
+      className: "w-[10%] text-right",
+      cell: (a) => (
+        <span className="flex justify-end gap-1">
+          <Button variant="ghost" size="icon-sm" aria-label={`View ${a.name}`} title="View content" onClick={() => openContent(a)}>
+            <BookSearchIcon />
+          </Button>
+          <Button variant="ghost" size="icon-sm" aria-label={`Open ${a.name} in a new tab`} title="Open raw in new tab" onClick={() => openArtifactInNewTab(a)}>
+            <ExternalLinkIcon />
+          </Button>
+        </span>
+      ),
     },
-    []
-  );
-
-  const groupedArtifacts = React.useMemo(() => {
-    const groups = new Map<string, Artifact[]>();
-    filteredArtifacts.forEach((a) => {
-      const key = (a.workspace ?? "").trim() || "unknown";
-      const list = groups.get(key);
-      if (list) {
-        list.push(a);
-      } else {
-        groups.set(key, [a]);
-      }
-    });
-
-    const keys = Array.from(groups.keys()).sort((a, b) => {
-      const cmp = a.localeCompare(b);
-      if (sortState.field === "workspace") {
-        return cmp * (sortState.direction === "asc" ? 1 : -1);
-      }
-      return cmp;
-    });
-
-    return keys.map((key) => {
-      const items = groups.get(key) ?? [];
-      const sortedItems = sortState.field
-        ? [...items].sort((a, b) =>
-            compareArtifacts(a, b, sortState.field as ArtifactSortField, sortState.direction)
-          )
-        : items;
-      return { workspace: key, items: sortedItems };
-    });
-  }, [compareArtifacts, filteredArtifacts, sortState]);
-
-  const toggleWorkspaceCollapse = React.useCallback((workspace: string) => {
-    setCollapsedWorkspaces((prev) => ({
-      ...prev,
-      [workspace]: !prev[workspace],
-    }));
-  }, []);
+  ];
 
   const contentLanguage = React.useMemo(() => {
     return inferLanguageForArtifact(selectedArtifact);
@@ -478,168 +328,70 @@ export default function InventoryArtifactsPage() {
     void loadArtifactContent(selectedArtifact);
   }, [contentError, contentLoading, contentText, detailTab, loadArtifactContent, selectedArtifact]);
 
+  const list = (
+    <RecordTable
+      rows={artifactsResponse && sortedArtifacts}
+      columns={columns}
+      rowKey={(a) => a.id}
+      noun={["artifact", "artifacts"]}
+      loading={isLoading}
+      refreshing={refreshing}
+      error={error}
+      onRefresh={refresh}
+      search={{ value: search, onChange: setSearch, placeholder: "Search artifacts" }}
+      filters={
+        <>
+          <OptionSelect
+            label="Filter by workspace"
+            className="w-44"
+            value={selectedWorkspace}
+            onChange={setSelectedWorkspace}
+            options={[{ value: "all", label: "All workspaces" }, ...workspaceOptions]}
+          />
+          <OptionSelect
+            label="Filter by artifact type"
+            className="w-36"
+            value={selectedArtifactType}
+            onChange={setSelectedArtifactType}
+            options={[{ value: "all", label: "All artifact types" }, ...artifactTypes]}
+          />
+          <OptionSelect
+            label="Filter by content type"
+            className="w-36"
+            value={selectedContentType}
+            onChange={setSelectedContentType}
+            options={[{ value: "all", label: "All content types" }, ...contentTypes]}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            aria-pressed={verifyExistOnly}
+            className={cn("text-xs font-normal", verifyExistOnly && "border-primary text-primary-fg")}
+            onClick={() => setVerifyExistOnly((v) => !v)}
+          >
+            <BookCheckIcon /> Existing files only
+          </Button>
+        </>
+      }
+      sort={sortState}
+      onSort={(field) => setSortState((s) => nextSort(s, field))}
+      groupBy={(a) => a.workspace || "unknown"}
+      onRowClick={openDetails}
+      page={page}
+      onPage={setPage}
+      total={artifactsResponse?.pagination.totalItems}
+      pageSize={pageSize}
+      onPageSize={setPageSize}
+    />
+  );
+
   return (
-    <div className="space-y-4">
-      <Card className="overflow-hidden">
-        <CardHeader className="border-b bg-muted/30 py-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <CardTitle className="text-base">Artifacts Inventory</CardTitle>
-              <CardDescription>
-                {typeof totalItems === "number" ? (
-                  <>
-                    <span className="font-medium text-foreground">
-                      {totalItems.toLocaleString()}
-                    </span>{" "}
-                    artifacts found
-                    {selectedWorkspace !== "all" && (
-                      <>
-                        {" "}in{" "}
-                        <span className="font-medium text-foreground">
-                          {selectedWorkspace}
-                        </span>
-                      </>
-                    )}
-                    {selectedArtifactType !== "all" && (
-                      <>
-                        {" "}as{" "}
-                        <span className="font-medium text-foreground">
-                          {selectedArtifactType}
-                        </span>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  "Loading artifacts..."
-                )}
-              </CardDescription>
-            </div>
-
-            <div className="flex flex-col gap-3 sm:items-end">
-              <div className="flex items-center justify-end gap-2 w-full">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className={
-                    verifyExistOnly
-                      ? "border-success/40 bg-success-soft text-success hover:bg-success-soft hover:text-success"
-                      : "border-warning/40 bg-warning-soft text-warning hover:bg-warning-soft hover:text-warning"
-                  }
-                  onClick={() => {
-                    setVerifyExistOnly((v) => !v);
-                    setSelectedArtifact(null);
-                    setPage(1);
-                    forceNextRef.current = true;
-                  }}
-                  disabled={isLoading}
-                >
-                  <BookCheckIcon className="size-4" />
-                  Show only Exist File
-                </Button>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => loadArtifacts()}
-                  disabled={isLoading}
-                >
-                  <RefreshCcwIcon
-                    className={`size-4 mr-2 ${isLoading ? "animate-spin" : ""}`}
-                  />
-                  Refresh
-                </Button>
-              </div>
-
-              <div className="flex flex-col sm:flex-row sm:flex-wrap lg:flex-nowrap items-stretch sm:items-center gap-3 w-full justify-end">
-                <div className="relative w-full sm:w-[260px] lg:w-[280px] shrink-0">
-                  <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search artifacts..."
-                    className="pl-9"
-                  />
-                </div>
-
-                <Select
-                  value={selectedWorkspace}
-                  onValueChange={(v) => {
-                    setSelectedWorkspace(v);
-                    setPage(1);
-                    forceNextRef.current = true;
-                  }}
-                >
-                  <SelectTrigger className="w-full sm:w-56">
-                    <div className="flex items-center gap-2 flex-1">
-                      <FolderOpenIcon className="size-4 text-muted-foreground" />
-                      <SelectValue placeholder="Select workspace" />
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Workspaces</SelectItem>
-                    {workspaceOptions.map((ws) => (
-                      <SelectItem key={ws} value={ws}>
-                        {ws}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select
-                  value={selectedArtifactType}
-                  onValueChange={(v) => {
-                    setSelectedArtifactType(v);
-                    setPage(1);
-                    forceNextRef.current = true;
-                  }}
-                >
-                  <SelectTrigger className="w-48">
-                    <div className="flex items-center gap-2 flex-1">
-                      <TagIcon className="size-4 text-muted-foreground" />
-                      <SelectValue placeholder="Artifact type" />
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Artifact Type</SelectItem>
-                    {artifactTypes.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select
-                  value={selectedContentType}
-                  onValueChange={(v) => {
-                    setSelectedContentType(v);
-                  }}
-                >
-                  <SelectTrigger className="w-48">
-                    <div className="flex items-center gap-2 flex-1">
-                      <FileTextIcon className="size-4 text-muted-foreground" />
-                      <SelectValue placeholder="Content type" />
-                    </div>
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Content Types</SelectItem>
-                    {contentTypes.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="p-0">
-          {selectedArtifact ? (
-            <div className="p-4 pt-0">
-              <Tabs value={detailTab} onValueChange={setDetailTab} className="mt-0 flex flex-col h-[calc(100vh-17rem)]">
-                <div className="border-b pb-1 flex items-center gap-2">
+    <>
+      <PageHeader title="Artifacts" description="Reports, logs and output files the scans wrote." />
+      {selectedArtifact ? (
+            <Panel className="p-4">
+              <Tabs value={detailTab} onValueChange={setDetailTab} className="mt-0 flex flex-col h-[calc(100vh-14rem)]">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -654,11 +406,6 @@ export default function InventoryArtifactsPage() {
                     <ChevronLeftIcon className="size-4" />
                     Back
                   </Button>
-                  <TabsList>
-                    <TabsTrigger value="details">Details</TabsTrigger>
-                    <TabsTrigger value="content">Content</TabsTrigger>
-                    <TabsTrigger value="render">Render Report</TabsTrigger>
-                  </TabsList>
 
                   <div className="ml-auto flex items-center gap-3">
                     <div className="min-w-0 flex items-center gap-2">
@@ -667,12 +414,12 @@ export default function InventoryArtifactsPage() {
                         <span>Artifact</span>
                       </div>
                       <div className="text-sm font-medium truncate">{selectedArtifact.name}</div>
-                      <Badge variant={artifactTypeVariant(selectedArtifact.artifactType)} className="font-mono">
+                      <Pill>
                         {selectedArtifact.artifactType || "unknown"}
-                      </Badge>
-                      <Badge variant={contentTypeVariant(selectedArtifact.contentType)} className="font-mono">
+                      </Pill>
+                      <Pill>
                         {selectedArtifact.contentType || "unknown"}
-                      </Badge>
+                      </Pill>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -735,6 +482,14 @@ export default function InventoryArtifactsPage() {
                   </div>
                 </div>
 
+                <PageTabs
+                  tabs={[
+                    ["details", "Details"],
+                    ["content", "Content"],
+                    ["render", "Report view"],
+                  ]}
+                />
+
                 <TabsContent value="details" className="flex-1 m-0 min-h-0">
                   <ScrollArea className="h-full">
                     <div className="pt-2 space-y-3 text-sm">
@@ -749,15 +504,15 @@ export default function InventoryArtifactsPage() {
                         </div>
                         <div>
                           <div className="text-muted-foreground">Artifact Type</div>
-                          <Badge variant={artifactTypeVariant(selectedArtifact.artifactType)} className="font-mono">
+                          <Pill>
                             {selectedArtifact.artifactType || "unknown"}
-                          </Badge>
+                          </Pill>
                         </div>
                         <div>
                           <div className="text-muted-foreground">Content Type</div>
-                          <Badge variant={contentTypeVariant(selectedArtifact.contentType)} className="font-mono">
+                          <Pill>
                             {selectedArtifact.contentType || "unknown"}
-                          </Badge>
+                          </Pill>
                         </div>
                         <div>
                           <div className="text-muted-foreground">Size</div>
@@ -936,254 +691,10 @@ export default function InventoryArtifactsPage() {
                   </div>
                 </TabsContent>
               </Tabs>
-            </div>
-          ) : isLoading && artifacts.length === 0 ? (
-            <div className="p-6">
-              <TableSkeleton rows={10} columns={6} />
-            </div>
-          ) : filteredArtifacts.length === 0 ? (
-            <div className="min-h-[360px] flex items-center justify-center">
-              <EmptyState
-                icon={hasActiveFilters ? SearchXIcon : ArchiveIcon}
-                title={hasActiveFilters ? "No matching artifacts" : "No artifacts found"}
-                description={
-                  hasActiveFilters
-                    ? "No artifacts match your current filters. Try adjusting search, workspace, artifact type, or content type."
-                    : "Artifacts appear when scans produce outputs like reports, logs, or state files."
-                }
-              />
-            </div>
-          ) : (
-            <div className="space-y-4 relative">
-                {isLoading && (
-                  <div className="absolute inset-0 bg-background/50 z-20 flex items-center justify-center">
-                    <div className="flex items-center gap-2 text-sm text-muted-foreground bg-background px-3 py-2 rounded-md shadow-sm border">
-                      <div className="size-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-                      Refreshing...
-                    </div>
-                  </div>
-                )}
-
-                <div className="overflow-x-auto">
-                  <Table className="table-fixed">
-                    <TableHeader className="sticky top-0 bg-background z-10">
-                      <TableRow>
-                        <SortableTableHead
-                          field="name"
-                          currentSort={sortState}
-                          onSort={(f) => handleSort(f as ArtifactSortField)}
-                          className="w-[220px]"
-                        >
-                          Name
-                        </SortableTableHead>
-                        <SortableTableHead
-                          field="workspace"
-                          currentSort={sortState}
-                          onSort={(f) => handleSort(f as ArtifactSortField)}
-                          className="w-[190px]"
-                        >
-                          Workspace
-                        </SortableTableHead>
-                        <SortableTableHead
-                          field="artifactType"
-                          currentSort={sortState}
-                          onSort={(f) => handleSort(f as ArtifactSortField)}
-                          className="w-[160px]"
-                        >
-                          Artifact Type
-                        </SortableTableHead>
-                        <SortableTableHead
-                          field="contentType"
-                          currentSort={sortState}
-                          onSort={(f) => handleSort(f as ArtifactSortField)}
-                          className="w-[160px]"
-                        >
-                          Content Type
-                        </SortableTableHead>
-                        <SortableTableHead
-                          field="sizeBytes"
-                          currentSort={sortState}
-                          onSort={(f) => handleSort(f as ArtifactSortField)}
-                          className="w-[140px]"
-                        >
-                          Size
-                        </SortableTableHead>
-                        <SortableTableHead
-                          field="actions"
-                          currentSort={sortState}
-                          onSort={(f) => handleSort(f as ArtifactSortField)}
-                          className="w-[120px] text-center"
-                        >
-                          Actions
-                        </SortableTableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      <AnimatePresence initial={false} mode="popLayout">
-                        {groupedArtifacts.flatMap((group) => {
-                          const isCollapsed = !!collapsedWorkspaces[group.workspace];
-                          return [
-                            <motion.tr
-                              key={`group-${group.workspace}`}
-                              data-slot="table-row"
-                              layout="position"
-                              initial={{ opacity: 0 }}
-                              animate={{ opacity: 1 }}
-                              exit={{ opacity: 0 }}
-                              transition={{ duration: 0.16, ease: "easeOut" }}
-                              className="bg-muted/30"
-                            >
-                              <TableCell colSpan={6} className="py-2">
-                                <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="rounded-md"
-                                    onClick={() => toggleWorkspaceCollapse(group.workspace)}
-                                    aria-label={`Toggle ${group.workspace}`}
-                                  >
-                                    {isCollapsed ? (
-                                      <ChevronRightIcon className="size-3.5" />
-                                    ) : (
-                                      <ChevronDownIcon className="size-3.5" />
-                                    )}
-                                  </Button>
-                                  <FolderOpenIcon className="size-3.5" />
-                                  <span className="font-mono">{group.workspace}</span>
-                                  <span className="text-xs text-muted-foreground">
-                                    ({group.items.length})
-                                  </span>
-                                </div>
-                              </TableCell>
-                            </motion.tr>,
-                            ...(isCollapsed
-                              ? []
-                              : group.items.map((a) => (
-                          <motion.tr
-                            key={a.id}
-                            data-slot="table-row"
-                            layout="position"
-                            initial={{ opacity: 0, y: 4 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, y: -4 }}
-                            transition={{ duration: 0.18, ease: "easeOut" }}
-                            className="cursor-pointer border-b border-border-subtle transition-colors duration-150 hover:bg-sunken data-[state=selected]:bg-primary-wash"
-                            onClick={() => openDetails(a)}
-                          >
-                          <TableCell className="font-medium">{a.name}</TableCell>
-                          <TableCell>
-                            <span className="font-mono text-sm">{a.workspace}</span>
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={artifactTypeVariant(a.artifactType)}
-                              className="font-mono"
-                            >
-                              {a.artifactType || "unknown"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={contentTypeVariant(a.contentType)}
-                              className="font-mono"
-                            >
-                              {a.contentType || "unknown"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="font-mono text-sm">
-                            {formatBytes(a.sizeBytes || 0)}
-                          </TableCell>
-                          <TableCell className="text-center">
-                            <div className="flex items-center justify-center gap-2 w-full">
-                              <Button
-                                variant="outline"
-                                size="icon-sm"
-                                className="rounded-md"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openContent(a);
-                                }}
-                                aria-label="Fetch content"
-                              >
-                                <BookSearchIcon className="size-4" />
-                              </Button>
-                              <Button
-                                variant="outline"
-                                size="icon-sm"
-                                className="rounded-md"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openArtifactInNewTab(a);
-                                }}
-                                aria-label="Open raw in new tab"
-                              >
-                                <ExternalLinkIcon className="size-4" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                          </motion.tr>
-                              ))),
-                          ];
-                        })}
-                      </AnimatePresence>
-                    </TableBody>
-                  </Table>
-                </div>
-
-                {typeof totalPages === "number" && totalPages > 1 && (
-                  <div className="flex items-center justify-between px-4 py-3 border-t">
-                    <p className="text-sm text-muted-foreground">
-                      Showing{" "}
-                      <span className="font-medium text-foreground">
-                        {(page - 1) * pageSize + 1}
-                      </span>{" "}
-                      to{" "}
-                      <span className="font-medium text-foreground">
-                        {Math.min(page * pageSize, totalItems ?? page * pageSize)}
-                      </span>{" "}
-                      of{" "}
-                      <span className="font-medium text-foreground">
-                        {(totalItems ?? 0).toLocaleString()}
-                      </span>
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setPage((p) => Math.max(1, p - 1));
-                          forceNextRef.current = true;
-                        }}
-                        disabled={page <= 1 || isLoading}
-                      >
-                        <ChevronLeftIcon className="size-4" />
-                        Prev
-                      </Button>
-                      <div className="text-sm text-muted-foreground px-2">
-                        Page{" "}
-                        <span className="font-medium text-foreground">{page}</span> /{" "}
-                        <span className="font-medium text-foreground">{totalPages}</span>
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setPage((p) => Math.min(totalPages, p + 1));
-                          forceNextRef.current = true;
-                        }}
-                        disabled={page >= totalPages || isLoading}
-                      >
-                        Next
-                        <ChevronRightIcon className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+            </Panel>
+      ) : (
+        list
+      )}
+    </>
   );
 }

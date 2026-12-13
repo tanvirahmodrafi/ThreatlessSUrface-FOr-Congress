@@ -319,6 +319,7 @@ func init() {
 
 	// Add subcommands
 	rootCmd.AddCommand(runCmd)
+	rootCmd.AddCommand(intelligenceCommand())
 	rootCmd.AddCommand(scanCmd) // Alias for runCmd (backward compatibility)
 	rootCmd.AddCommand(serveCmd)
 	rootCmd.AddCommand(workflowCmd)
@@ -559,6 +560,9 @@ func showInPager(content string) {
 // isLightweightCommand returns true if the command doesn't need full initialization
 // (config loading, logger, auto-setup). This prevents ~50MB of overhead for help/version.
 func isLightweightCommand(cmd *cobra.Command) bool {
+	if cmd.Name() == "mcp" && cmd.Parent() != nil && cmd.Parent().Name() == "intelligence" {
+		return true
+	}
 	name := cmd.Name()
 	lightweight := map[string]bool{
 		"help":       true,

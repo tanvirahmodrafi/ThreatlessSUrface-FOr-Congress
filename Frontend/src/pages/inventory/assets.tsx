@@ -1,614 +1,271 @@
-import * as React from "react";
-import { useSearchParams } from "react-router";
-import { fetchWorkspaces, fetchHttpAssets, fetchAssetStats } from "@/lib/api/assets";
-import type { Workspace } from "@/lib/api-types/asset";
-import type { PaginatedResponse } from "@/lib/api-types/api";
-import type {
-  HttpAsset,
-  HttpAssetFilters,
-  AssetSortState,
-  AssetSortField,
-  AssetStats,
-} from "@/lib/api-types/asset";
-import { Card, CardContent } from "@/components/ui/card";
-import { SectionCardHeader } from "@/components/shared/section-card-header";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  ChevronsUpDownIcon,
-  FolderOpenIcon,
-  RefreshCcwIcon,
-  Rows3Icon,
-  Rows4Icon,
-} from "lucide-react";
-import { toast } from "sonner";
-import { AssetFilters } from "@/components/assets/asset-filters";
-import {
-  HttpAssetsTable,
-  type HttpAssetsColumnKey,
-} from "@/components/assets/http-assets-table";
-import { AssetDetailDialog } from "@/components/assets/asset-detail-dialog";
-import { cn, sortAssets, STATUS_BANDS } from "@/lib/utils";
+import * as React from "react"
+import { useSearchParams } from "react-router"
+import { Rows3Icon, Rows4Icon, XIcon } from "lucide-react"
+import { toast } from "sonner"
+import { AssetDetailDialog } from "@/components/assets/asset-detail-dialog"
+import { AssetValueCell, ChipListCell, TechChip, TitleCell } from "@/components/assets/http-assets-table"
+import { MultiSelect } from "@/components/surface/multi-select"
+import { PageHeader, Pill, type Tone } from "@/components/surface/primitives"
+import { nextSort, RecordTable, type Column, type Sort } from "@/components/surface/record-table"
+import { Button } from "@/components/ui/button"
+import { useDebounced, useLoad, usePage } from "@/hooks/use-load"
+import { fetchAssetStats, fetchHttpAssets, fetchWorkspaces } from "@/lib/api/assets"
+import type { HttpAsset, HttpAssetFilters } from "@/lib/api-types/asset"
+import { STATUS_BANDS } from "@/lib/utils"
+import { useOrg } from "@/providers/org-provider"
+
+const PAGE_SIZES = [50, 100, 200, 500]
+const STATUS_CODES = [
+  [200, "200 OK"],
+  [301, "301 Redirect"],
+  [302, "302 Found"],
+  [403, "403 Forbidden"],
+  [404, "404 Not Found"],
+  [500, "500 Server Error"],
+] as const
+
+const remarksOf = (a: HttpAsset) => (Array.isArray(a.remarks) ? a.remarks : a.remarks ? [a.remarks] : [])
+const statusTone = (code: number): Tone =>
+  code >= 500 ? "negative" : code >= 400 ? "warning" : code >= 300 ? "info" : code >= 200 ? "positive" : "neutral"
+
+const dash = <span className="text-quiet">-</span>
+const text = (value: string | number | undefined, mono?: boolean) =>
+  value || value === 0 ? (
+    <span className={mono ? "block truncate font-mono text-[11px]" : "block truncate"} title={String(value)}>
+      {value}
+    </span>
+  ) : (
+    dash
+  )
+const chips = (items: string[]) => (
+  <ChipListCell items={items} render={(item, key) => <Pill key={key}>{item}</Pill>} />
+)
+
+interface AssetColumn extends Column<HttpAsset> {
+  id: string
+  /** What the column sorts by; without it the column does not sort. */
+  value?: (a: HttpAsset) => string | number
+  shown?: boolean
+}
+
+function column(id: string, header: string, width: number, cell: AssetColumn["cell"], extra?: Partial<AssetColumn>): AssetColumn {
+  return { id, header, width, cell, sort: extra?.value ? id : undefined, ...extra }
+}
+
+const number = "text-right tabular-nums text-muted-foreground"
+const date = (value?: Date) => text(value?.toLocaleString())
+
+const COLUMNS: AssetColumn[] = [
+  column("id", "ID", 90, (a) => text(a.id, true), { value: (a) => a.id }),
+  column("workspace", "Workspace", 160, (a) => text(a.workspace), { value: (a) => a.workspace }),
+  column("assetValue", "Asset Value", 340, (a) => <AssetValueCell data={a} />, { shown: true, value: (a) => a.assetValue || a.url }),
+  column("url", "URL", 280, (a) => text(a.url, true), { value: (a) => a.url }),
+  column("input", "Input", 180, (a) => text(a.input, true), { value: (a) => a.input }),
+  column("scheme", "Scheme", 90, (a) => text(a.scheme, true), { value: (a) => a.scheme }),
+  column("method", "Method", 90, (a) => text(a.method), { value: (a) => a.method }),
+  column("path", "Path", 160, (a) => text(a.path, true), { value: (a) => a.path }),
+  column("statusCode", "Status", 90, (a) => <Pill tone={statusTone(a.statusCode)}>{a.statusCode}</Pill>, {
+    shown: true,
+    value: (a) => a.statusCode,
+  }),
+  column("contentType", "Content Type", 180, (a) => text(a.contentType), { value: (a) => a.contentType }),
+  column("contentLength", "Length", 100, (a) => (a.contentLength ?? 0).toLocaleString(), {
+    shown: true,
+    className: number,
+    value: (a) => a.contentLength,
+  }),
+  column("title", "Title", 200, (a) => <TitleCell value={a.title} />, { shown: true, value: (a) => a.title ?? "" }),
+  column("words", "Words", 90, (a) => a.words.toLocaleString(), { className: number, value: (a) => a.words }),
+  column("lines", "Lines", 90, (a) => a.lines.toLocaleString(), { className: number, value: (a) => a.lines }),
+  column("hostIp", "Host IP", 130, (a) => text(a.hostIp, true), { shown: true, value: (a) => a.hostIp ?? "" }),
+  column("dnsRecords", "DNS Records", 200, (a) => chips(a.aRecords ?? [])),
+  column("tls", "TLS", 100, (a) => text(a.tls), { value: (a) => a.tls ?? "" }),
+  column("assetType", "Asset Type", 110, (a) => (a.assetType ? <Pill>{a.assetType}</Pill> : dash), { shown: true, value: (a) => a.assetType }),
+  column("technologies", "Tech", 230, (a) => <ChipListCell items={a.technologies.map((t) => t.trim()).filter(Boolean)} render={TechChip} />, {
+    shown: true,
+    value: (a) => a.technologies.join(", "),
+  }),
+  column("responseTime", "Time", 100, (a) => text(a.responseTime), { value: (a) => a.responseTime ?? "" }),
+  column("remarks", "Remarks", 180, (a) => chips(remarksOf(a)), { shown: true }),
+  column("source", "Source", 120, (a) => text(a.source), { value: (a) => a.source }),
+  column("createdAt", "Created At", 170, (a) => date(a.createdAt), { value: (a) => a.createdAt.getTime() }),
+  column("updatedAt", "Updated At", 170, (a) => date(a.updatedAt), { value: (a) => a.updatedAt.getTime() }),
+  column("lastSeenAt", "Last Seen At", 170, (a) => date(a.lastSeenAt), { value: (a) => a.lastSeenAt?.getTime() ?? 0 }),
+]
+
+const COLUMN_OPTIONS = COLUMNS.map((c) => ({ value: c.id, label: c.header }))
+const lower = (list: string[] | undefined) => new Set(list?.map((v) => v.trim().toLowerCase()))
+
+/** The server ignores some of these filters, so the loaded page is filtered here as well. */
+function matches(a: HttpAsset, f: HttpAssetFilters) {
+  const q = f.search?.toLowerCase()
+  if (q && ![a.url, a.title, a.assetValue, a.hostIp].join(" ").toLowerCase().includes(q)) return false
+  if (f.statusCodes?.length && !f.statusCodes.includes(a.statusCode)) return false
+  const any = (wanted: string[] | undefined, have: (string | undefined)[]) => {
+    if (!wanted?.length) return true
+    const set = lower(wanted)
+    return have.some((v) => set.has(String(v ?? "").trim().toLowerCase()))
+  }
+  return (
+    any(f.technologies, a.technologies) &&
+    any(f.assetTypes, [a.assetType]) &&
+    any(f.sources, [a.source]) &&
+    any(f.remarks, remarksOf(a))
+  )
+}
 
 export default function InventoryAssetsPage() {
-  const [searchParams] = useSearchParams();
-  const workspaceParam = (searchParams.get("workspace") ?? "").trim();
+  const orgId = useOrg().activeOrg?.uuid
+  const [params] = useSearchParams()
+  // Workspace names; empty means all of them. `?workspace=a,b` stays linkable.
+  const [workspaces, setWorkspaces] = React.useState<string[]>(() =>
+    (params.get("workspace") ?? "").split(",").map((v) => v.trim()).filter(Boolean),
+  )
+  const [search, setSearch] = React.useState("")
+  const [filters, setFilters] = React.useState<HttpAssetFilters>({})
+  const [visible, setVisible] = React.useState(() => COLUMNS.filter((c) => c.shown).map((c) => c.id))
+  const [sort, setSort] = React.useState<Sort>({ field: "", direction: "asc" })
+  const [dense, setDense] = React.useState(false)
+  const [pageSize, setPageSize] = React.useState(50)
+  const [selected, setSelected] = React.useState<HttpAsset | null>(null)
+  const [open, setOpen] = React.useState(false)
 
-  const [workspaces, setWorkspaces] = React.useState<Workspace[]>([]);
-  // Workspace ids, or empty for every workspace. `?workspace=` accepts a
-  // comma-separated list so a multi-workspace view stays linkable, and a single
-  // value still works the way it did when this was a one-of-many select.
-  const [selectedWorkspaces, setSelectedWorkspaces] = React.useState<string[]>(
+  const query = useDebounced(search.trim())
+  const key = JSON.stringify([orgId, workspaces, query, filters])
+  const [page, setPage] = usePage(key)
+
+  // Another org has other workspaces, so a picked one no longer applies.
+  const [pickedIn, setPickedIn] = React.useState(orgId)
+  if (pickedIn !== orgId) {
+    setPickedIn(orgId)
+    setWorkspaces([])
+  }
+
+  const loadOptions = React.useCallback(
+    () => Promise.all([fetchWorkspaces({ org: orgId }), fetchAssetStats(workspaces)]),
+    [orgId, workspaces],
+  )
+  const { data: options, error: optionsError } = useLoad(loadOptions)
+  React.useEffect(() => {
+    if (optionsError) toast.error("Failed to load the filter choices", { description: optionsError })
+  }, [optionsError])
+
+  const load = React.useCallback(
     () =>
-      workspaceParam
-        ? workspaceParam
-            .split(",")
-            .map((value) => value.trim())
-            .filter(Boolean)
-        : []
-  );
-  const [workspaceSearch, setWorkspaceSearch] = React.useState("");
-  const [assetsResponse, setAssetsResponse] =
-    React.useState<PaginatedResponse<HttpAsset> | null>(null);
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [filters, setFilters] = React.useState<HttpAssetFilters>({});
-  const [pageSize, setPageSize] = React.useState(50);
-  const [assetStats, setAssetStats] = React.useState<AssetStats | null>(null);
-  const [page, setPage] = React.useState(1);
-  const [selectedAsset, setSelectedAsset] = React.useState<HttpAsset | null>(
-    null
-  );
-  const [dialogOpen, setDialogOpen] = React.useState(false);
-  const [sortState, setSortState] = React.useState<AssetSortState>({
-    field: null,
-    direction: "asc",
-  });
-  const [density, setDensity] = React.useState<"comfortable" | "compact">(
-    "comfortable"
-  );
-  const [visibleColumns, setVisibleColumns] = React.useState<
-    Record<HttpAssetsColumnKey, boolean>
-  >(() => ({
-    id: false,
-    workspace: false,
-    assetValue: true,
-    url: false,
-    input: false,
-    scheme: false,
-    method: false,
-    path: false,
-    statusCode: true,
-    contentType: false,
-    contentLength: true,
-    title: true,
-    words: false,
-    lines: false,
-    hostIp: true,
-    dnsRecords: false,
-    tls: false,
-    assetType: true,
-    remarks: true,
-    technologies: true,
-    responseTime: false,
-    source: false,
-    createdAt: false,
-    updatedAt: false,
-    lastSeenAt: false,
-  }));
-  const lastFetchRef = React.useRef<number>(0);
-  const forceNextRef = React.useRef<boolean>(false);
-  const COOLDOWN_MS = 20000;
+      // The org is added by the http layer; it is listed below so that switching asks again.
+      fetchHttpAssets(workspaces, { page: page + 1, pageSize, filters: { ...filters, search: query || undefined } }),
+    [workspaces, page, pageSize, filters, query, orgId], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const { data, error, loading, refreshing, refresh } = useLoad(load)
 
-  React.useEffect(() => {
-    const loadWs = async () => {
-      try {
-        const ws = await fetchWorkspaces();
-        setWorkspaces(ws);
-      } catch (e) {
-        toast.error("Failed to load workspaces", {
-          description: e instanceof Error ? e.message : "",
-        });
-      }
-    };
-    loadWs();
-  }, []);
+  const [names, stats] = options ?? []
+  const choices = (values: string[] | undefined) => (values ?? []).map((v) => ({ value: v, label: v }))
+  const set = <K extends keyof HttpAssetFilters>(name: K, value: string[] | number[]) =>
+    setFilters((f) => ({ ...f, [name]: value.length ? value : undefined }))
 
-  // A `?workspace=` value can arrive as a name; once the list is in, swap any
-  // such entry for its id so the checkboxes below match on identity.
-  React.useEffect(() => {
-    if (!workspaces.length || !selectedWorkspaces.length) return;
-    let changed = false;
-    const resolved = selectedWorkspaces.map((entry) => {
-      if (workspaces.some((w) => String(w.id) === entry)) return entry;
-      const byName =
-        workspaces.find((w) => w.name === entry) ||
-        workspaces.find((w) => w.name.toLowerCase() === entry.toLowerCase());
-      if (!byName) return entry;
-      changed = true;
-      return String(byName.id);
-    });
-    if (changed) setSelectedWorkspaces(Array.from(new Set(resolved)));
-  }, [workspaces, selectedWorkspaces]);
+  let rows = data?.data.filter((a) => matches(a, { ...filters, search: query }))
+  const sortValue = COLUMNS.find((c) => c.id === sort.field)?.value
+  if (rows && sortValue) {
+    const way = sort.direction === "asc" ? 1 : -1
+    rows = [...rows].sort((a, b) => {
+      const [x, y] = [sortValue(a), sortValue(b)]
+      return way * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y)))
+    })
+  }
 
-  // Names are what the API filters on; an empty list means every workspace.
-  const effectiveWorkspaces = React.useMemo(
-    () =>
-      selectedWorkspaces.map(
-        (id) => workspaces.find((w) => String(w.id) === id)?.name ?? id
-      ),
-    [selectedWorkspaces, workspaces]
-  );
-  const workspaceFilterKey = effectiveWorkspaces.join(",");
-
-  const selectedWorkspaceNames = React.useMemo(
-    () =>
-      selectedWorkspaces
-        .map((id) => workspaces.find((w) => String(w.id) === id)?.name)
-        .filter((name): name is string => Boolean(name)),
-    [selectedWorkspaces, workspaces]
-  );
-
-  const toggleWorkspace = React.useCallback((id: string) => {
-    setSelectedWorkspaces((prev) =>
-      prev.includes(id) ? prev.filter((value) => value !== id) : [...prev, id]
-    );
-    setPage(1);
-    forceNextRef.current = true;
-  }, []);
-
-  // Rows from several workspaces are indistinguishable without the column that
-  // names them, so it comes along on the way into a multi-workspace view —
-  // whether that came from the checkboxes or straight from `?workspace=`. Only
-  // on the crossing, and never forced back off: hiding it again is the reader's
-  // call, and re-showing it on every render would overrule them.
-  const multiWorkspaceRef = React.useRef(false);
-  React.useEffect(() => {
-    const multi = selectedWorkspaces.length > 1;
-    if (multi && !multiWorkspaceRef.current) {
-      setVisibleColumns((columns) =>
-        columns.workspace ? columns : { ...columns, workspace: true }
-      );
-    }
-    multiWorkspaceRef.current = multi;
-  }, [selectedWorkspaces]);
-
-  const filteredWorkspaces = React.useMemo(() => {
-    const query = workspaceSearch.trim().toLowerCase();
-    if (!query) return workspaces;
-    return workspaces.filter((ws) => ws.name.toLowerCase().includes(query));
-  }, [workspaceSearch, workspaces]);
-
-  React.useEffect(() => {
-    const loadStats = async () => {
-      try {
-        const stats = await fetchAssetStats(
-          workspaceFilterKey ? workspaceFilterKey.split(",") : undefined
-        );
-        setAssetStats(stats);
-      } catch (e) {
-        toast.error("Failed to load asset statistics", {
-          description: e instanceof Error ? e.message : "",
-        });
-      }
-    };
-    loadStats();
-  }, [workspaceFilterKey]);
-
-  const loadAssets = React.useCallback(
-    async (force?: boolean) => {
-      const now = Date.now();
-      if (!force && now - lastFetchRef.current < COOLDOWN_MS) return;
-      try {
-        setIsLoading(true);
-        const res = await fetchHttpAssets(
-          workspaceFilterKey ? workspaceFilterKey.split(",") : undefined,
-          {
-            page,
-            pageSize,
-            filters,
-          }
-        );
-        const tp = res.pagination?.totalPages ?? 0;
-        if (tp > 0 && page > tp) {
-          setPage(tp);
-          forceNextRef.current = true;
-          return;
-        }
-        setAssetsResponse(res);
-        lastFetchRef.current = Date.now();
-      } catch (e) {
-        toast.error("Failed to load assets", {
-          description: e instanceof Error ? e.message : "",
-        });
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [workspaceFilterKey, page, pageSize, filters]
-  );
-
-  React.useEffect(() => {
-    const doLoad = async () => {
-      await loadAssets(forceNextRef.current);
-      forceNextRef.current = false;
-    };
-    doLoad();
-  }, [loadAssets]);
-
-  const handleFiltersChange = React.useCallback((next: HttpAssetFilters) => {
-    setFilters(next);
-    setPage(1);
-  }, []);
-
-  const handleSort = React.useCallback((field: AssetSortField) => {
-    setSortState((prev) => ({
-      field,
-      direction:
-        prev.field === field && prev.direction === "asc" ? "desc" : "asc",
-    }));
-  }, []);
-
-  const clientFilteredAssets = React.useMemo(() => {
-    const assets = assetsResponse?.data ?? [];
-    const q = (filters.search ?? "").trim().toLowerCase();
-
-    return assets.filter((a) => {
-      if (q) {
-        const hay = [a.url, a.title ?? "", a.assetValue, a.hostIp ?? ""]
-          .join(" ")
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      if (filters.statusCodes?.length) {
-        if (!filters.statusCodes.includes(a.statusCode)) return false;
-      }
-      if (filters.technologies?.length) {
-        const techSet = new Set(
-          a.technologies.map((t) => String(t).trim().toLowerCase())
-        );
-        const wanted = filters.technologies.map((t) => t.trim().toLowerCase());
-        if (!wanted.some((t) => techSet.has(t))) return false;
-      }
-      if (filters.assetTypes?.length) {
-        const assetType = String(a.assetType ?? "").trim().toLowerCase();
-        const wanted = filters.assetTypes.map((t) => t.trim().toLowerCase());
-        if (!wanted.includes(assetType)) return false;
-      }
-      if (filters.sources?.length) {
-        const source = String(a.source ?? "").trim().toLowerCase();
-        const wanted = filters.sources.map((t) => t.trim().toLowerCase());
-        if (!wanted.includes(source)) return false;
-      }
-      if (filters.remarks?.length) {
-        const remarks = Array.isArray(a.remarks)
-          ? a.remarks
-          : a.remarks
-            ? [a.remarks]
-            : [];
-        const remarkSet = new Set(
-          remarks.map((t) => String(t).trim().toLowerCase()).filter(Boolean)
-        );
-        const wanted = filters.remarks.map((t) => t.trim().toLowerCase());
-        if (!wanted.some((t) => remarkSet.has(t))) return false;
-      }
-      return true;
-    });
-  }, [
-    assetsResponse?.data,
-    filters.search,
-    filters.statusCodes,
-    filters.technologies,
-    filters.assetTypes,
-    filters.sources,
-    filters.remarks,
-  ]);
-
-  // Apply client-side sorting
-  const sortedAssets = React.useMemo(() => {
-    return sortAssets(clientFilteredAssets, sortState.field, sortState.direction);
-  }, [clientFilteredAssets, sortState]);
-
-  const fallbackAssetTypes = React.useMemo(() => {
-    const values = (assetsResponse?.data ?? [])
-      .map((asset) => asset.assetType)
-      .filter((value) => value && value.trim().length > 0);
-    return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b));
-  }, [assetsResponse?.data]);
-
-  const fallbackSources = React.useMemo(() => {
-    const values = (assetsResponse?.data ?? [])
-      .map((asset) => asset.source)
-      .filter((value) => value && value.trim().length > 0);
-    return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b));
-  }, [assetsResponse?.data]);
-
-  const fallbackRemarks = React.useMemo(() => {
-    const values = (assetsResponse?.data ?? [])
-      .flatMap((asset) =>
-        Array.isArray(asset.remarks)
-          ? asset.remarks
-          : asset.remarks
-            ? [asset.remarks]
-            : []
-      )
-      .map((value) => String(value).trim())
-      .filter((value) => value.length > 0);
-    return Array.from(new Set(values)).sort((a, b) => a.localeCompare(b));
-  }, [assetsResponse?.data]);
-
-  const assetTypeOptions =
-    assetStats?.assetTypes?.length ? assetStats.assetTypes : fallbackAssetTypes;
-  const sourceOptions =
-    assetStats?.sources?.length ? assetStats.sources : fallbackSources;
-  const technologyOptions =
-    assetStats?.technologies?.length ? assetStats.technologies : [];
-  const remarkOptions =
-    assetStats?.remarks?.length ? assetStats.remarks : fallbackRemarks;
-
-  const columnOptions = React.useMemo(
-    () => [
-      { key: "id", label: "ID" },
-      { key: "workspace", label: "Workspace" },
-      { key: "assetValue", label: "Asset Value" },
-      { key: "url", label: "URL" },
-      { key: "input", label: "Input" },
-      { key: "scheme", label: "Scheme" },
-      { key: "method", label: "Method" },
-      { key: "path", label: "Path" },
-      { key: "statusCode", label: "Status Code" },
-      { key: "contentType", label: "Content Type" },
-      { key: "contentLength", label: "Content Length" },
-      { key: "title", label: "Title" },
-      { key: "words", label: "Words" },
-      { key: "lines", label: "Lines" },
-      { key: "hostIp", label: "Host IP" },
-      { key: "dnsRecords", label: "DNS Records" },
-      { key: "tls", label: "TLS" },
-      { key: "assetType", label: "Asset Type" },
-      { key: "technologies", label: "Tech" },
-      { key: "responseTime", label: "Time" },
-      { key: "remarks", label: "Remarks" },
-      { key: "source", label: "Source" },
-      { key: "createdAt", label: "Created At" },
-      { key: "updatedAt", label: "Updated At" },
-      { key: "lastSeenAt", label: "Last Seen At" },
-    ],
-    []
-  );
-  const pageSizeOptions = React.useMemo(() => [50, 100, 200, 500], []);
-
-  // Check if any filters are active
-  const hasActiveFilters = React.useMemo(() => {
-    return !!(
-      filters.search ||
-      filters.statusCodes?.length ||
-      filters.technologies?.length ||
-      filters.assetTypes?.length ||
-      filters.sources?.length ||
-      filters.remarks?.length ||
-      filters.contentTypes?.length ||
-      filters.tlsVersion ||
-      filters.location
-    );
-  }, [filters]);
+  const filtering = !!search || Object.values(filters).some(Boolean)
+  // Several workspaces cannot be told apart without the column that names them.
+  const pickWorkspaces = (next: string[]) => {
+    if (workspaces.length <= 1 && next.length > 1) setVisible((v) => (v.includes("workspace") ? v : [...v, "workspace"]))
+    setWorkspaces(next)
+  }
 
   return (
-    <div className="space-y-4">
-      {/* Main Content Card */}
-      <Card className="overflow-hidden">
-        <SectionCardHeader
-          title="Assets Inventory"
-          description={
-            assetsResponse?.pagination?.totalItems !== undefined ? (
-              <>
-                <span className="font-medium text-foreground">
-                  {assetsResponse.pagination.totalItems.toLocaleString()}
-                </span>{" "}
-                assets found
-                {selectedWorkspaces.length > 0 && (
-                  <>
-                    {" "}
-                    in{" "}
-                    <span className="font-medium text-foreground">
-                      {selectedWorkspaces.length <= 2
-                        ? (selectedWorkspaceNames.length
-                            ? selectedWorkspaceNames
-                            : selectedWorkspaces
-                          ).join(" and ")
-                        : `${selectedWorkspaces.length} workspaces`}
-                    </span>
-                  </>
-                )}
-              </>
-            ) : (
-              "Loading assets..."
-            )
-          }
-          actions={
-            <>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "h-9 w-56 justify-between font-normal",
-                      selectedWorkspaces.length > 0 && "border-primary"
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <FolderOpenIcon className="size-4 shrink-0" />
-                      <span className="truncate">
-                        {selectedWorkspaces.length === 0
-                          ? "All Workspaces"
-                          : selectedWorkspaces.length === 1
-                            ? (selectedWorkspaceNames[0] ?? selectedWorkspaces[0])
-                            : `${selectedWorkspaces.length} workspaces`}
-                      </span>
-                    </span>
-                    <ChevronsUpDownIcon className="size-4 shrink-0 opacity-50" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-64 p-0" align="end">
-                  <div className="border-b p-2">
-                    <Input
-                      placeholder="Search workspaces..."
-                      value={workspaceSearch}
-                      onChange={(e) => setWorkspaceSearch(e.target.value)}
-                      className="h-8"
-                    />
-                  </div>
-                  <ScrollArea className="h-[240px]">
-                    <div className="space-y-1 p-2">
-                      {filteredWorkspaces.map((ws) => (
-                        <label
-                          key={ws.id}
-                          className="flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-muted"
-                        >
-                          <Checkbox
-                            checked={selectedWorkspaces.includes(String(ws.id))}
-                            onCheckedChange={() => toggleWorkspace(String(ws.id))}
-                          />
-                          <span className="truncate">{ws.name}</span>
-                        </label>
-                      ))}
-                      {filteredWorkspaces.length === 0 && (
-                        <p className="py-4 text-center text-sm text-muted-foreground">
-                          No workspaces found
-                        </p>
-                      )}
-                    </div>
-                  </ScrollArea>
-                  {selectedWorkspaces.length > 0 && (
-                    <div className="border-t p-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-full"
-                        onClick={() => {
-                          setSelectedWorkspaces([]);
-                          setPage(1);
-                          forceNextRef.current = true;
-                        }}
-                      >
-                        All workspaces
-                      </Button>
-                    </div>
-                  )}
-                </PopoverContent>
-              </Popover>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => loadAssets(true)}
-                disabled={isLoading}
-              >
-                <RefreshCcwIcon
-                  className={`size-4 mr-2 ${isLoading ? "animate-spin" : ""}`}
-                />
-                Refresh
-              </Button>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                onClick={() =>
-                  setDensity((d) =>
-                    d === "compact" ? "comfortable" : "compact"
-                  )
-                }
-                aria-label={
-                  density === "compact"
-                    ? "Switch to comfortable rows"
-                    : "Switch to compact rows"
-                }
-                title={
-                  density === "compact" ? "Comfortable rows" : "Compact rows"
-                }
-              >
-                {density === "compact" ? (
-                  <Rows4Icon className="size-4" />
-                ) : (
-                  <Rows3Icon className="size-4" />
-                )}
-              </Button>
-              {sortedAssets.length > 0 && (
-                <div className="hidden lg:flex items-center gap-2">
-                  {(() => {
-                    const counts = sortedAssets.reduce((acc, a) => {
-                      const band = STATUS_BANDS.find(
-                        (b) => a.statusCode >= b.min && a.statusCode < b.max
-                      );
-                      if (band) acc[band.label] = (acc[band.label] ?? 0) + 1;
-                      return acc;
-                    }, {} as Record<string, number>);
-                    return STATUS_BANDS.map((b) => (
-                      <Badge key={b.label} variant={b.variant} className="gap-1">
-                        {b.label}: {counts[b.label] ?? 0}
-                      </Badge>
-                    ));
-                  })()}
-                </div>
-              )}
-            </>
-          }
-        />
-
-        {/* Filters section */}
-        <div className="border-b px-4 py-2.5 bg-muted/10">
-          <AssetFilters
-            filters={filters}
-            onFiltersChange={handleFiltersChange}
-            technologyOptions={technologyOptions}
-            assetTypeOptions={assetTypeOptions}
-            sourceOptions={sourceOptions}
-            remarkOptions={remarkOptions}
-            columnOptions={columnOptions}
-            visibleColumns={visibleColumns}
-            onVisibleColumnsChange={setVisibleColumns}
-            pageSize={pageSize}
-            pageSizeOptions={pageSizeOptions}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(1);
-              forceNextRef.current = true;
-            }}
-          />
-        </div>
-
-        {/* Table section */}
-        <CardContent className="p-0">
-          <HttpAssetsTable
-            assets={sortedAssets}
-            isLoading={isLoading}
-            pagination={assetsResponse?.pagination}
-            sortState={sortState}
-            onSort={handleSort}
-            onPageChange={(p) => {
-              setPage(p);
-            }}
-            onSelect={(asset) => {
-              setSelectedAsset(asset);
-              setDialogOpen(true);
-            }}
-            hasActiveFilters={hasActiveFilters}
-            visibleColumns={visibleColumns}
-            density={density}
-          />
-        </CardContent>
-      </Card>
-
-      <AssetDetailDialog
-        asset={selectedAsset}
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
+    <>
+      <PageHeader
+        title="Assets"
+        description="Every web asset the scans have seen."
+        actions={
+          rows?.length ? (
+            <div className="flex flex-wrap gap-1.5" aria-label="Status codes on this page">
+              {STATUS_BANDS.map((b) => (
+                <Pill key={b.label} tone={statusTone(b.min)} className="tabular-nums">
+                  {b.label} {rows.filter((a) => a.statusCode >= b.min && a.statusCode < b.max).length}
+                </Pill>
+              ))}
+            </div>
+          ) : null
+        }
       />
-    </div>
-  );
+      <RecordTable
+        rows={rows}
+        columns={COLUMNS.filter((c) => visible.includes(c.id))}
+        rowKey={(a) => a.id}
+        noun={["asset", "assets"]}
+        loading={loading}
+        refreshing={refreshing}
+        error={error}
+        onRefresh={refresh}
+        search={{ value: search, onChange: setSearch, placeholder: "Search URL, title or host", pending: search.trim() !== query }}
+        filters={
+          <>
+            <MultiSelect
+              label="Workspaces"
+              options={choices(names?.map((w) => w.name))}
+              selected={workspaces}
+              onChange={pickWorkspaces}
+            />
+            <MultiSelect
+              label="Status"
+              options={STATUS_CODES.map(([value, label]) => ({ value: String(value), label }))}
+              selected={(filters.statusCodes ?? []).map(String)}
+              onChange={(v) => set("statusCodes", v.map(Number))}
+            />
+            <MultiSelect label="Tech" options={choices(stats?.technologies)} selected={filters.technologies ?? []} onChange={(v) => set("technologies", v)} />
+            <MultiSelect label="Type" options={choices(stats?.assetTypes)} selected={filters.assetTypes ?? []} onChange={(v) => set("assetTypes", v)} />
+            <MultiSelect label="Sources" options={choices(stats?.sources)} selected={filters.sources ?? []} onChange={(v) => set("sources", v)} />
+            <MultiSelect label="Remarks" options={choices(stats?.remarks)} selected={filters.remarks ?? []} onChange={(v) => set("remarks", v)} />
+            {filtering && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-xs text-muted-foreground"
+                onClick={() => {
+                  setSearch("")
+                  setFilters({})
+                }}
+              >
+                <XIcon /> Clear
+              </Button>
+            )}
+            <MultiSelect label="Columns" min={1} options={COLUMN_OPTIONS} selected={visible} onChange={setVisible} />
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-pressed={dense}
+              aria-label="Compact rows"
+              title={dense ? "Comfortable rows" : "Compact rows"}
+              onClick={() => setDense((d) => !d)}
+            >
+              {dense ? <Rows4Icon /> : <Rows3Icon />}
+            </Button>
+          </>
+        }
+        dense={dense}
+        sort={sort}
+        onSort={(field) => setSort((s) => nextSort(s, field))}
+        onRowClick={(a) => {
+          setSelected(a)
+          setOpen(true)
+        }}
+        page={page}
+        onPage={setPage}
+        total={data?.pagination.totalItems}
+        pageSize={pageSize}
+        onPageSize={setPageSize}
+        pageSizes={PAGE_SIZES}
+      />
+      <AssetDetailDialog asset={selected} open={open} onOpenChange={setOpen} />
+    </>
+  )
 }

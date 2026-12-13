@@ -2,6 +2,7 @@ export const ROUTES = {
   overview: "/",
   attackSurface: "/attack-surface",
   findings: "/findings",
+  alerts: "/alerts",
   assessments: "/assessments",
   remediation: "/remediation",
   reports: "/reports",
@@ -35,7 +36,10 @@ export const ROUTES = {
 } as const
 
 export const assetPath = (id: string) => `/assets/${encodeURIComponent(id)}`
+export const reportPath = (scanId: string) => `/reports/${encodeURIComponent(scanId)}`
 export const findingPath = (id: string) => `/findings/${encodeURIComponent(id)}`
+export const alertPath = (id: string) => `/alerts/${encodeURIComponent(id)}`
+export const alertDigestPath = (id: string) => `/alerts/digests/${encodeURIComponent(id)}`
 
 /** CTEM product routes that use the SurfaceProvider data layer. */
 const SURFACE_PATHS = ["/attack-surface", "/findings", "/assessments", "/remediation", "/reports", "/authentication"]

@@ -39,7 +39,7 @@ import type {
   RegistryMetadata,
   RegistryMode,
 } from "@/lib/api-types/registry";
-import { CardSkeleton, TableSkeleton } from "@/components/shared/loading-skeleton";
+import { LoadingLine } from "@/components/shared/page-load";
 import { SortableTableHead } from "@/components/ui/sortable-table-head";
 import { cn } from "@/lib/utils";
 import type { SortDirection } from "@/lib/api-types/asset";
@@ -335,16 +335,7 @@ export default function RegistryPage() {
     };
   }, [rows]);
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        <CardSkeleton />
-        <div className="rounded-xl border bg-card p-6">
-          <TableSkeleton rows={8} columns={6} />
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <LoadingLine />
 
   return (
     <div className="space-y-4">

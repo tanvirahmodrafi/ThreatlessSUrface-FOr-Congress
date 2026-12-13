@@ -6,14 +6,15 @@ import { Badge } from "@/components/ui/badge";
 import { AssetFilters } from "@/components/assets/asset-filters";
 import { HttpAssetsTable } from "@/components/assets/http-assets-table";
 import { ErrorState } from "@/components/shared/error-state";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingLine } from "@/components/shared/page-load";
 import { fetchWorkspace, fetchHttpAssets, fetchAssetStats } from "@/lib/api/assets";
 import { formatNumber } from "@/lib/utils";
 import type { Workspace, HttpAsset, HttpAssetFilters, AssetSortState, AssetSortField, AssetStats } from "@/lib/api-types/asset";
 import { sortAssets } from "@/lib/utils";
 import type { PaginatedResponse } from "@/lib/api-types/api";
 import { ArrowLeftIcon, GlobeIcon, LinkIcon, AlertTriangleIcon } from "lucide-react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageTabs } from "@/components/surface/page-tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { WorkspaceScreenshots } from "@/components/assets/workspace-screenshots";
 import { WorkspaceFiles } from "@/components/assets/workspace-files";
 
@@ -223,10 +224,7 @@ export default function WorkspaceDetailClient({ workspaceId }: WorkspaceDetailCl
         </Button>
         <div className="flex-1">
           {isLoadingWorkspace ? (
-            <div className="space-y-2">
-              <Skeleton className="h-8 w-48" />
-              <Skeleton className="h-4 w-32" />
-            </div>
+            <LoadingLine />
           ) : workspace ? (
             <>
               <h1 className="text-2xl font-bold tracking-tight">{workspace.name}</h1>
@@ -281,12 +279,14 @@ export default function WorkspaceDetailClient({ workspaceId }: WorkspaceDetailCl
         </div>
       )}
 
-      <Tabs defaultValue="assets" className="gap-4">
-        <TabsList>
-          <TabsTrigger value="assets">HTTP assets</TabsTrigger>
-          <TabsTrigger value="screenshots">Screenshots</TabsTrigger>
-          <TabsTrigger value="files">Output files</TabsTrigger>
-        </TabsList>
+      <Tabs defaultValue="assets" className="gap-5">
+        <PageTabs
+          tabs={[
+            ["assets", "HTTP assets"],
+            ["screenshots", "Screenshots"],
+            ["files", "Output files"],
+          ]}
+        />
 
         <TabsContent value="assets" className="space-y-6">
           <AssetFilters

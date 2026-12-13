@@ -2,7 +2,9 @@
 // shadcn Card, Badge and Alert primitives.
 
 import * as React from "react"
-import { RadarIcon, SearchIcon, SparklesIcon, type LucideIcon } from "lucide-react"
+import { Link } from "react-router"
+import { ArrowRightIcon, ChevronLeftIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CirclePauseIcon, CircleSlashIcon, CircleXIcon, LoaderCircleIcon, RadarIcon, SearchIcon, SparklesIcon, type LucideIcon } from "lucide-react"
+import { HintButton } from "@/components/surface/hint-button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
@@ -27,12 +29,30 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0 max-w-3xl">
-        {eyebrow && <Eyebrow className="mb-2 text-positive">{eyebrow}</Eyebrow>}
+        {eyebrow && <Eyebrow className="mb-2 text-primary-fg">{eyebrow}</Eyebrow>}
         <h1 className="text-2xl font-semibold tracking-tight text-foreground [overflow-wrap:anywhere] md:text-3xl">{title}</h1>
         {description && <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
+  )
+}
+
+const DOT_TONES = {
+  positive: "bg-positive",
+  negative: "bg-negative",
+  warning: "bg-warning",
+  info: "bg-info",
+  quiet: "bg-quiet",
+}
+
+/** A status as a coloured dot and a word. */
+export function StatusDot({ tone, children }: { tone: keyof typeof DOT_TONES; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT_TONES[tone])} />
+      {children}
+    </span>
   )
 }
 
@@ -84,7 +104,7 @@ export function StatsStrip({ items }: { items: [string, React.ReactNode][] }) {
 
 const NOTICE_TONES = {
   neutral: "border-border bg-surface-2 text-muted-foreground",
-  positive: "border-brand/25 bg-brand/8 text-foreground",
+  positive: "border-positive/25 bg-positive/8 text-foreground",
   warning: "border-warning/30 bg-warning/8 text-foreground",
 }
 
@@ -101,7 +121,7 @@ export function Notice({
 }) {
   return (
     <Alert className={cn("px-4 py-3", NOTICE_TONES[tone], className)}>
-      {Icon && <Icon className={tone === "warning" ? "text-warning" : "text-positive"} />}
+      {Icon && <Icon className={tone === "neutral" ? "text-primary" : tone === "warning" ? "text-warning" : "text-positive"} />}
       <AlertDescription className="text-xs leading-relaxed text-inherit">{children}</AlertDescription>
     </Alert>
   )
@@ -142,7 +162,7 @@ const TONE_CLASSES: Record<Tone, string> = {
   negative: "border-negative/20 bg-negative/10 text-negative",
   warning: "border-warning/20 bg-warning/10 text-warning",
   info: "border-info/20 bg-info/10 text-info",
-  positive: "border-brand/20 bg-brand/10 text-positive",
+  positive: "border-positive/20 bg-positive/10 text-positive",
   neutral: "border-border bg-surface-3 text-muted-foreground",
 }
 
@@ -156,15 +176,32 @@ export function Pill({ tone = "neutral", className, ...props }: React.ComponentP
   )
 }
 
-const SEVERITY_TONE: Record<Severity | Priority, Tone> = {
-  Critical: "negative",
-  High: "warning",
-  Medium: "info",
-  Low: "positive",
+const SEVERITY: Record<Severity | Priority, { level: number; color: string }> = {
+  Critical: { level: 4, color: "bg-negative" },
+  High: { level: 3, color: "bg-warning" },
+  Medium: { level: 2, color: "bg-info" },
+  Low: { level: 1, color: "bg-quiet" },
 }
 
-export function SeverityPill({ value }: { value: Severity | Priority }) {
-  return <Pill tone={SEVERITY_TONE[value]}>{value}</Pill>
+/** Severity as a signal: the more bars, the worse. The count says it without the colour. */
+function SeverityBars({ value }: { value: Severity | Priority }) {
+  const { level, color } = SEVERITY[value]
+  return (
+    <span aria-hidden className="flex h-3 shrink-0 items-end gap-0.5">
+      {[1, 2, 3, 4].map((bar) => (
+        <span key={bar} className={cn("w-[3px]", bar <= level ? color : "bg-foreground/15")} style={{ height: `${bar * 25}%` }} />
+      ))}
+    </span>
+  )
+}
+
+export function SeverityLabel({ value }: { value: Severity | Priority }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-xs whitespace-nowrap">
+      <SeverityBars value={value} />
+      <span className={SEVERITY[value].level >= 3 ? "font-semibold text-foreground" : "text-muted-foreground"}>{value}</span>
+    </span>
+  )
 }
 
 export function ScopePill({ value }: { value: Scope }) {
@@ -193,10 +230,24 @@ export function WorkflowPill({ value }: { value: WorkflowState }) {
   return <Pill tone={value === "Resolved" ? "positive" : "neutral"}>{value}</Pill>
 }
 
-export function ScanStatusPill({ value }: { value: ScanStatus }) {
-  const tone: Tone =
-    value === "Completed" ? "positive" : value === "Failed" || value === "Cancelled" ? "negative" : value === "Queued" ? "neutral" : "warning"
-  return <Pill tone={tone}>{value}</Pill>
+const SCAN_STATUS: Record<ScanStatus, { icon: LucideIcon; color: string; label?: string; strong?: boolean }> = {
+  Completed: { icon: CircleCheckIcon, color: "text-positive" },
+  Running: { icon: LoaderCircleIcon, color: "text-info motion-safe:animate-spin", strong: true },
+  Queued: { icon: CircleDashedIcon, color: "text-quiet" },
+  "Awaiting scope review": { icon: CirclePauseIcon, color: "text-warning", label: "Awaiting review", strong: true },
+  Failed: { icon: CircleXIcon, color: "text-negative", strong: true },
+  Cancelled: { icon: CircleSlashIcon, color: "text-quiet" },
+}
+
+/** How a scan stands: its own icon per state, so colour is never the only sign. Finished business is quieter than open business. */
+export function ScanStatusLabel({ value }: { value: ScanStatus }) {
+  const { icon: Icon, color, label, strong } = SCAN_STATUS[value]
+  return (
+    <span className="inline-flex items-center gap-2 text-xs whitespace-nowrap" title={value}>
+      <Icon aria-hidden className={cn("size-4 shrink-0", color)} />
+      <span className={strong ? "font-semibold text-foreground" : "text-muted-foreground"}>{label ?? value}</span>
+    </span>
+  )
 }
 
 export function ProfileStatusPill({ value }: { value: ProfileStatus }) {
@@ -208,19 +259,41 @@ export function EngineLabel({ engine }: { engine: Engine }) {
   const Icon = engine === "Continuum" ? SparklesIcon : RadarIcon
   return (
     <span className="inline-flex items-center gap-1.5 text-xs">
-      <Icon className="size-3.5 text-positive" />
+      <Icon className="size-3.5 text-primary" />
       {engine}
     </span>
+  )
+}
+
+/** Small "go there" link for panel headers and setting rows. */
+export function PanelLink({ to, hint, children }: { to: string; hint: string; children: React.ReactNode }) {
+  return (
+    <HintButton hint={hint} asChild variant="ghost" size="sm" className="shrink-0 text-xs text-primary-fg hover:text-primary-fg">
+      <Link to={to}>
+        {children} <ArrowRightIcon />
+      </Link>
+    </HintButton>
   )
 }
 
 /** Square tinted icon used on cards and dialogs. */
 export function IconTile({ icon: Icon, className }: { icon: LucideIcon; className?: string }) {
   return (
-    <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/12 text-positive", className)}>
+    <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary", className)}>
       <Icon className="size-[18px]" />
     </span>
   )
+}
+
+/** Page numbers to offer: first, last and the ones around the current page; null marks a gap. */
+function pageNumbers(page: number, totalPages: number): (number | null)[] {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i)
+  // Near either end the window widens, so the bar keeps the same length on every page.
+  const start = Math.min(Math.max(page - 1, 1), totalPages - 6)
+  const from = page <= 3 ? 1 : page >= totalPages - 4 ? totalPages - 5 : start
+  const to = page <= 3 ? 4 : page >= totalPages - 4 ? totalPages - 2 : page + 1
+  const middle = Array.from({ length: to - from + 1 }, (_, i) => from + i)
+  return [0, ...(from > 1 ? [null] : []), ...middle, ...(to < totalPages - 2 ? [null] : []), totalPages - 1]
 }
 
 export function PaginationBar({
@@ -229,77 +302,59 @@ export function PaginationBar({
   onPage,
   showing,
   total,
+  sizePicker,
 }: {
   page: number
   totalPages: number
   onPage: (p: number) => void
+  /** Optional rows-per-page control, shown next to the range. */
+  sizePicker?: React.ReactNode
+  /** Rows on this page. */
   showing: number
   total: number
 }) {
-  if (totalPages <= 1) return null
+  if (totalPages <= 1 && !sizePicker) return null
+  const last = page >= totalPages - 1
+  // Only the last page can be short, so it is counted back from the end.
+  const first = last ? total - showing + 1 : page * showing + 1
   return (
-    <div className="flex items-center justify-between border-t px-5 py-2">
-      <span className="text-[11px] text-quiet">
-        Showing {showing} of {total}
-      </span>
-      <div className="flex items-center gap-1">
-        <button
-          className="rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-surface-2 disabled:opacity-40"
-          disabled={page === 0}
-          onClick={() => onPage(page - 1)}
-        >
-          Prev
-        </button>
-        <span className="px-2 text-[11px] text-quiet tabular-nums">
-          {page + 1} / {totalPages}
+    <nav aria-label="Pages" className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-2.5">
+      <div className="flex items-center gap-4">
+        {sizePicker}
+        <span className="text-xs text-quiet tabular-nums">
+          {first.toLocaleString("en-US")}-{(first + showing - 1).toLocaleString("en-US")} of {total.toLocaleString("en-US")}
         </span>
-        <button
-          className="rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-surface-2 disabled:opacity-40"
-          disabled={page >= totalPages - 1}
-          onClick={() => onPage(page + 1)}
-        >
-          Next
-        </button>
       </div>
-    </div>
-  )
-}
-
-function Bar({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded bg-muted", className)} />
-}
-
-export function PageSkeleton({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <Bar className="h-7 w-48" />
-        <div className="flex gap-2">
-          <Bar className="h-9 w-28" />
-          <Bar className="h-9 w-32" />
-        </div>
+      <div className={cn("flex items-center gap-0.5", totalPages <= 1 && "hidden")}>
+        <HintButton hint="Previous page" variant="ghost" size="icon-sm" aria-label="Previous page" disabled={page === 0} onClick={() => onPage(page - 1)}>
+          <ChevronLeftIcon />
+        </HintButton>
+        {pageNumbers(page, totalPages).map((p, i) =>
+          p === null ? (
+            <span key={`gap-${i}`} aria-hidden className="w-7 text-center text-xs text-quiet">
+              ...
+            </span>
+          ) : (
+            <HintButton hint={`Go to page ${p + 1}`}
+              key={p}
+              variant="ghost"
+              size="sm"
+              aria-label={`Page ${p + 1}`}
+              aria-current={p === page ? "page" : undefined}
+              className={cn(
+                "min-w-7 px-1.5 text-xs tabular-nums",
+                p === page ? "bg-primary/12 text-primary-fg hover:bg-primary/12 hover:text-primary-fg" : "text-muted-foreground",
+              )}
+              onClick={() => onPage(p)}
+            >
+              {p + 1}
+            </HintButton>
+          ),
+        )}
+        <HintButton hint="Next page" variant="ghost" size="icon-sm" aria-label="Next page" disabled={last} onClick={() => onPage(page + 1)}>
+          <ChevronRightIcon />
+        </HintButton>
       </div>
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Card key={i} className="p-5">
-            <Bar className="mb-2 h-3 w-24" />
-            <Bar className="h-8 w-16" />
-          </Card>
-        ))}
-      </div>
-      <Card className="divide-y">
-        <div className="px-5 py-3">
-          <Bar className="h-4 w-32" />
-        </div>
-        {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex items-center gap-4 px-5 py-3">
-            <Bar className="h-4 w-32" />
-            <Bar className="h-4 w-48" />
-            <Bar className="h-4 w-20" />
-            <Bar className="ml-auto h-4 w-16" />
-          </div>
-        ))}
-      </Card>
-    </div>
+    </nav>
   )
 }

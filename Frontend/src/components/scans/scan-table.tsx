@@ -2,7 +2,8 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScanStatusBadge } from "./scan-status-badge";
-import { TableSkeleton } from "@/components/shared/loading-skeleton";
+import { useKept } from "@/hooks/use-kept";
+import { LoadingLine } from "@/components/shared/page-load";
 import { EmptyState } from "@/components/shared/empty-state";
 import {
   Tooltip,
@@ -106,6 +107,7 @@ export function ScanTable({ scans, isLoading, onRefresh, onSelectScan }: ScanTab
     action: "duplicate" | "cancel" | "delete";
     scan: Scan;
   } | null>(null);
+  const shownConfirm = useKept(confirmState);
 
   const handleCancel = React.useCallback(
     async (scan: Scan) => {
@@ -402,7 +404,7 @@ export function ScanTable({ scans, isLoading, onRefresh, onSelectScan }: ScanTab
   );
 
   if (isLoading) {
-    return <TableSkeleton rows={5} columns={7} />;
+    return <LoadingLine />;
   }
 
   return (
@@ -436,26 +438,26 @@ export function ScanTable({ scans, isLoading, onRefresh, onSelectScan }: ScanTab
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {confirmState?.action === "duplicate"
+              {shownConfirm?.action === "duplicate"
                 ? "Duplicate and start scan"
-                : confirmState?.action === "cancel"
+                : shownConfirm?.action === "cancel"
                   ? "Stop running scan"
                   : "Delete scan"}
             </DialogTitle>
             <DialogDescription>
-              {confirmState?.action === "duplicate"
+              {shownConfirm?.action === "duplicate"
                 ? "Create a new run and start it immediately?"
-                : confirmState?.action === "cancel"
+                : shownConfirm?.action === "cancel"
                   ? "Stop the selected scan? This cannot be undone."
                   : "Delete the selected scan? This cannot be undone."}
             </DialogDescription>
           </DialogHeader>
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setConfirmState(null)}>
+            <Button variant="ghost" onClick={() => setConfirmState(null)}>
               Cancel
             </Button>
             <Button
-              variant={confirmState?.action === "delete" ? "destructive" : "default"}
+              variant={shownConfirm?.action === "delete" ? "destructive" : "default"}
               onClick={handleConfirmAction}
             >
               Confirm

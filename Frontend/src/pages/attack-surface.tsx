@@ -1,245 +1,252 @@
 import * as React from "react"
-import { PlusIcon, SearchIcon } from "lucide-react"
-import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
+import { Link, useNavigate, useSearchParams } from "react-router"
+import { EyeIcon, PencilIcon, PlusIcon, XIcon } from "lucide-react"
+import { HostEditor } from "@/components/assets/host-editor"
+import { ReachMap, reachOf } from "@/components/assets/reach-map"
+import { NewScanButton } from "@/components/surface/page-actions"
+import { HintButton } from "@/components/surface/hint-button"
 import { OptionSelect } from "@/components/surface/option-select"
-import { EmptyState, PageHeader, PageSkeleton, PaginationBar, Panel, StatsStrip } from "@/components/surface/primitives"
-import { InventoryTable } from "@/components/surface/tables"
-import { DistributionBar } from "@/components/surface/distribution-bar"
-import { findingsFor } from "@/lib/helpers"
+import { PageHeader, Panel, Pill, SeverityLabel } from "@/components/surface/primitives"
+import { nextSort, RecordTable, Stacked, type Column, type Sort } from "@/components/surface/record-table"
+import { FilterStrip, Lead } from "@/components/surface/scan-summary"
+import { SeverityBlocks, type BlockSeverity } from "@/components/surface/severity-blocks"
+import { Checkbox } from "@/components/ui/checkbox"
+import { useListControls } from "@/hooks/use-list-controls"
+import { dayNumber, shortDay, todayNumber } from "@/lib/days"
+import { isOpen } from "@/lib/helpers"
+import { SEVERITIES } from "@/lib/report-hosts"
+import { assetPath } from "@/lib/routes"
 import { useSurface } from "@/lib/store"
-import type { Priority, Scope } from "@/lib/types"
+import type { Asset, Finding } from "@/lib/types"
+import { useOrg } from "@/providers/org-provider"
 
-const PRIORITY_RANK: Record<string, number> = { Critical: 0, High: 1, Medium: 2, Low: 3 }
+const ALL = "all"
+
+/** First seen in the last seven days, today included. */
+const isNew = (a: Asset) => (dayNumber(a.discovered) ?? 0) > todayNumber() - 7
+
+const isOffline = (a: Asset) => a.reach !== "HTTP reachable"
+
+function countBySeverity(findings: Finding[]) {
+  const counts: Partial<Record<BlockSeverity, number>> = {}
+  for (const f of findings) {
+    const key = f.severity.toLowerCase() as BlockSeverity
+    counts[key] = (counts[key] ?? 0) + 1
+  }
+  return counts
+}
+
+const NO_FINDINGS: Finding[] = []
 
 export function AttackSurfacePage() {
-  const { live, sync, data, openModal, updateAsset } = useSurface()
-  const [search, setSearch] = React.useState("")
-  const [scope, setScope] = React.useState("All")
-  const [domain, setDomain] = React.useState("All")
-  const [assetType, setAssetType] = React.useState("All")
-  const [sort, setSort] = React.useState("priority")
-  const [selected, setSelected] = React.useState<Set<string>>(new Set())
-  const [page, setPage] = React.useState(0)
-  const PAGE_SIZE = 50
+  // A new organization starts over, with no filters or ticks left from the last one.
+  return <AttackSurface key={useOrg().activeOrg?.uuid} />
+}
 
-  const domainOptions = React.useMemo(
-    () => [{ value: "All", label: "All domains" }, ...data.domains.map((d) => ({ value: d, label: d }))],
-    [data.domains],
-  )
+function AttackSurface() {
+  const { data, openModal } = useSurface()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const [view, setView] = React.useState(() => params.get("view"))
+  const [reach, setReach] = React.useState<string | null>(null)
+  const [priority, setPriority] = React.useState(ALL)
+  const [domain, setDomain] = React.useState(() => params.get("domain") ?? ALL)
+  const [sort, setSort] = React.useState<Sort>({ field: "priority", direction: "asc" })
+  const [picked, setPicked] = React.useState<ReadonlySet<string>>(new Set())
+  const [editing, setEditing] = React.useState<Asset[] | null>(null)
+  const list = useListControls(JSON.stringify([view, reach, priority, domain, sort]))
 
-  const typeOptions = React.useMemo(() => {
-    const types = Array.from(new Set(data.assets.map((a) => a.classify).filter(Boolean))).sort()
-    return [{ value: "All", label: "All types" }, ...types.map((t) => ({ value: t, label: t }))]
-  }, [data.assets])
-
-  React.useEffect(() => setPage(0), [search, scope, domain, assetType, sort])
-
-  const needle = search.toLowerCase()
-  const filtered = data.assets.filter(
-    (a) =>
-      `${a.host} ${a.ip} ${a.technologies.join(" ")}`.toLowerCase().includes(needle) &&
-      (scope === "All" || a.scope === scope) &&
-      (domain === "All" || a.root === domain) &&
-      (assetType === "All" || a.classify === assetType),
-  )
-
-  const assets = React.useMemo(() => {
-    const sorted = [...filtered]
-    switch (sort) {
-      case "priority":
-        sorted.sort((a, b) => (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9))
-        break
-      case "hostname":
-        sorted.sort((a, b) => a.host.localeCompare(b.host))
-        break
-      case "findings":
-        sorted.sort((a, b) => findingsFor(data, b.id).length - findingsFor(data, a.id).length)
-        break
-      case "discovered":
-        sorted.sort((a, b) => (b.discovered || "").localeCompare(a.discovered || ""))
-        break
+  const findings = React.useMemo(() => {
+    const byHost = new Map<string, Finding[]>()
+    for (const f of data.findings) {
+      const host = byHost.get(f.assetId)
+      if (host) host.push(f)
+      else byHost.set(f.assetId, [f])
     }
-    return sorted
-  }, [filtered, sort, data])
+    return byHost
+  }, [data.findings])
+  const found = (a: Asset) => findings.get(a.id) ?? NO_FINDINGS
 
-  const totalPages = Math.ceil(assets.length / PAGE_SIZE)
-  const pagedAssets = assets.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+  const atRisk = (a: Asset) => found(a).some((f) => isOpen(f) && (f.severity === "Critical" || f.severity === "High"))
+  const views: { label: string; color: string; test: (a: Asset) => boolean }[] = [
+    { label: "At risk", color: "var(--negative)", test: atRisk },
+    { label: "New this week", color: "var(--info)", test: isNew },
+    { label: "Awaiting review", color: "var(--warning)", test: (a) => a.scope === "Review" },
+    { label: "Offline", color: "var(--quiet)", test: isOffline },
+  ]
+  const shown = views.find((v) => v.label === view)
 
-  const toggle = (id: string) => {
-    setSelected((prev) => {
+  const compare = (a: Asset, b: Asset) => {
+    if (sort.field === "host") return a.host.localeCompare(b.host)
+    if (sort.field === "findings") return found(a).length - found(b).length
+    if (sort.field === "seen") return a.lastSeen.localeCompare(b.lastSeen)
+    return SEVERITIES.indexOf(a.priority) - SEVERITIES.indexOf(b.priority)
+  }
+  const rows = data.assets
+    .filter(
+      (a) =>
+        `${a.host} ${a.ip} ${a.technologies.join(" ")}`.toLowerCase().includes(list.query) &&
+        (!shown || shown.test(a)) &&
+        (!reach || reachOf(a) === reach) &&
+        (priority === ALL || a.priority === priority) &&
+        (domain === ALL || a.root === domain),
+    )
+    // Equal hosts: the one with more findings first.
+    .sort((a, b) => (sort.direction === "asc" ? compare(a, b) : compare(b, a)) || found(b).length - found(a).length)
+
+  // Only what is on the list counts, so a filter never leaves a hidden host picked.
+  const chosen = rows.filter((a) => picked.has(a.id))
+  const all = rows.length > 0 && chosen.length === rows.length
+  const toggle = (id: string) =>
+    setPicked((prev) => {
       const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
+      if (!next.delete(id)) next.add(id)
       return next
     })
-  }
 
-  const toggleAll = () => {
-    if (selected.size === assets.length) setSelected(new Set())
-    else setSelected(new Set(assets.map((a) => a.id)))
-  }
-
-  const bulkSetScope = (value: Scope) => {
-    for (const id of selected) updateAsset(id, { scope: value })
-    toast.success(`Set ${selected.size} asset${selected.size === 1 ? "" : "s"} to "${value}"`)
-    setSelected(new Set())
-  }
-
-  const bulkSetPriority = (value: Priority) => {
-    for (const id of selected) updateAsset(id, { priority: value })
-    toast.success(`Set ${selected.size} asset${selected.size === 1 ? "" : "s"} to "${value}" priority`)
-    setSelected(new Set())
-  }
-
-  const newThisWeek = React.useMemo(() => {
-    const weekAgo = new Date()
-    weekAgo.setDate(weekAgo.getDate() - 7)
-    return data.assets.filter((a) => {
-      if (!a.discovered) return false
-      return new Date(a.discovered) >= weekAgo
-    }).length
-  }, [data.assets])
-
-  if (sync.loading) return <PageSkeleton rows={8} />
+  const columns: Column<Asset>[] = [
+    {
+      header: "",
+      head: (
+        <Checkbox
+          checked={all || (chosen.length > 0 && "indeterminate")}
+          disabled={rows.length === 0}
+          onCheckedChange={() => setPicked(all ? new Set() : new Set(rows.map((a) => a.id)))}
+          aria-label="Select every host"
+        />
+      ),
+      className: "w-[4%]",
+      cell: (a) => <Checkbox checked={picked.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label={`Select ${a.host}`} />,
+    },
+    {
+      header: "Host",
+      sort: "host",
+      className: "w-[38%]",
+      cell: (a) => (
+        <div className="flex items-center gap-3">
+          <HintButton asChild variant="outline" size="icon-sm" hint="View host">
+            <Link to={assetPath(a.id)} aria-label={`View ${a.host}`}>
+              <EyeIcon />
+            </Link>
+          </HintButton>
+          <Stacked main={<span className="font-mono text-xs">{a.host}</span>} sub={a.ip} mono title={a.host} />
+          {/* Only what is out of the ordinary is marked. */}
+          <span className="ml-auto flex shrink-0 gap-1 pr-4">
+            {a.scope !== "In scope" && <Pill tone={a.scope === "Review" ? "warning" : "neutral"}>{a.scope}</Pill>}
+            {isOffline(a) && <Pill>Offline</Pill>}
+          </span>
+        </div>
+      ),
+    },
+    {
+      header: "Technology",
+      className: "w-[20%] text-muted-foreground",
+      cell: (a) => (
+        <span className="block truncate" title={a.technologies.join(", ")}>
+          {a.technologies.join(", ") || "-"}
+        </span>
+      ),
+    },
+    {
+      header: "Findings",
+      sort: "findings",
+      className: "w-[14%]",
+      cell: (a) => <SeverityBlocks counts={countBySeverity(found(a))} total={found(a).length} noun={["finding", "findings"]} />,
+    },
+    { header: "Priority", sort: "priority", className: "w-[13%]", cell: (a) => <SeverityLabel value={a.priority} /> },
+    { header: "Last seen", sort: "seen", className: "w-[11%] text-muted-foreground", cell: (a) => shortDay(a.lastSeen) },
+  ]
 
   return (
     <>
       <PageHeader
         title="Attack surface"
+        description="Everything you have on the internet, most at risk first."
         actions={
           <>
-            <Button variant="outline" onClick={() => openModal({ type: "add-asset" })}>
-              <PlusIcon /> Add asset
-            </Button>
-            <Button onClick={() => openModal({ type: "scan-new", mode: "Autopilot" })}>
-              <PlusIcon /> New scan
-            </Button>
+            <HintButton hint="Add a host the scans missed" variant="outline" onClick={() => openModal({ type: "add-asset" })}>
+              <PlusIcon /> Add host
+            </HintButton>
+            <NewScanButton />
           </>
         }
       />
-      <StatsStrip
-        items={[
-          ["Discovered assets", data.assets.length],
-          ["In scope", data.assets.filter((a) => a.scope === "In scope").length],
-          ["Awaiting review", data.assets.filter((a) => a.scope === "Review").length],
-          ["New this week", newThisWeek],
-        ]}
-      />
-      <DistributionBar
-        title="Assets by priority"
-        totalLabel="assets"
-        segments={[
-          { label: "Critical", count: data.assets.filter((a) => a.priority === "Critical").length, color: "var(--negative)" },
-          { label: "High", count: data.assets.filter((a) => a.priority === "High").length, color: "var(--warning)" },
-          { label: "Medium", count: data.assets.filter((a) => a.priority === "Medium").length, color: "var(--info)" },
-          { label: "Low", count: data.assets.filter((a) => a.priority === "Low").length, color: "var(--positive)" },
-        ]}
-      />
-      <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-quiet" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search hostname, IP, tech..."
-                aria-label="Search assets"
-                className="h-8 w-64 pl-8 text-xs"
-              />
-            </div>
-            <OptionSelect
-              value={scope}
-              onChange={setScope}
-              label="Filter by scope"
-              className="w-36"
-              options={[{ value: "All", label: "All scope" }, "In scope", "Out of scope", "Review"]}
+      <Panel className="mb-6">
+        <div className="grid gap-x-10 gap-y-6 p-6 lg:grid-cols-[14rem_minmax(0,1fr)]">
+          <Lead
+            value={data.assets.filter(atRisk).length}
+            label="Hosts at risk"
+            sub={`of ${data.assets.length.toLocaleString("en-US")} hosts`}
+          />
+          {data.assets.length > 0 ? (
+            <ReachMap
+              assets={data.assets}
+              reach={reach}
+              onReach={setReach}
+              priority={priority === ALL ? null : priority}
+              onPriority={(p) => setPriority(p ?? ALL)}
             />
-            {domainOptions.length > 2 && (
+          ) : (
+            <p className="flex min-h-28 items-center text-sm text-muted-foreground">Run a scan to see what is open.</p>
+          )}
+        </div>
+        <FilterStrip
+          items={views.map((v) => ({
+            label: v.label,
+            color: v.color,
+            count: data.assets.filter(v.test).length,
+            pressed: view === v.label,
+            onPress: () => setView(view === v.label ? null : v.label),
+          }))}
+        />
+      </Panel>
+      <RecordTable
+        {...list.table}
+        rows={rows}
+        columns={columns}
+        rowKey={(a) => a.id}
+        noun={["host", "hosts"]}
+        search={{ value: list.search, onChange: list.setSearch, placeholder: "Search hosts..." }}
+        sort={sort}
+        onSort={(field) => setSort((s) => nextSort(s, field))}
+        filters={
+          <>
+            <OptionSelect
+              labelOnHover
+              label="Filter by priority"
+              className="w-32"
+              value={priority}
+              onChange={setPriority}
+              options={[{ value: ALL, label: "All priorities" }, ...SEVERITIES.map((value) => ({ value, label: <SeverityLabel value={value} /> }))]}
+            />
+            {data.domains.length > 1 && (
               <OptionSelect
+                labelOnHover
+              label="Filter by domain"
+                className="w-44"
                 value={domain}
                 onChange={setDomain}
-                label="Filter by domain"
-                className="w-44"
-                options={domainOptions}
+                options={[{ value: ALL, label: "All domains" }, ...new Set([...data.domains, ...(domain === ALL ? [] : [domain])])]}
               />
             )}
-            {typeOptions.length > 2 && (
-              <OptionSelect
-                value={assetType}
-                onChange={setAssetType}
-                label="Filter by type"
-                className="w-40"
-                options={typeOptions}
-              />
+            {reach && (
+              <HintButton hint="Show every host again" variant="outline" size="sm" className="border-primary text-xs font-normal" aria-label={`${reach}. Show every host again`} onClick={() => setReach(null)}>
+                {reach} <XIcon />
+              </HintButton>
             )}
-            <OptionSelect
-              value={sort}
-              onChange={setSort}
-              label="Sort by"
-              className="w-36"
-              options={[
-                { value: "priority", label: "Priority" },
-                { value: "hostname", label: "Hostname" },
-                { value: "findings", label: "Findings" },
-                { value: "discovered", label: "Discovered" },
-              ]}
-            />
-          </div>
-          <span className="text-[11px] text-quiet">{assets.length} assets</span>
-        </div>
-
-        {/* Bulk action bar */}
-        {assets.length > 0 && (
-          <div className="flex items-center gap-3 border-b px-5 py-2">
-            <Checkbox
-              checked={selected.size === assets.length && assets.length > 0}
-              onCheckedChange={toggleAll}
-              aria-label="Select all assets"
-            />
-            {selected.size > 0 ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">{selected.size} selected</span>
-                <span className="text-xs text-muted-foreground">Scope:</span>
-                {(["In scope", "Out of scope", "Review"] as Scope[]).map((s) => (
-                  <Button key={s} size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => bulkSetScope(s)}>
-                    {s}
-                  </Button>
-                ))}
-                <span className="ml-2 text-xs text-muted-foreground">Priority:</span>
-                {(["Critical", "High", "Medium", "Low"] as Priority[]).map((p) => (
-                  <Button key={p} size="sm" variant="outline" className="h-6 text-[11px]" onClick={() => bulkSetPriority(p)}>
-                    {p}
-                  </Button>
-                ))}
-              </div>
-            ) : (
-              <span className="text-xs text-muted-foreground">Select assets for bulk actions</span>
-            )}
-          </div>
-        )}
-
-        {assets.length ? (
-          <InventoryTable assets={pagedAssets} selected={selected} onToggle={toggle} />
-        ) : data.assets.length === 0 ? (
-          <EmptyState
-            title="No assets discovered yet"
-            description="Start an assessment to enumerate subdomains, probe services and build your external inventory."
-          />
-        ) : (
-          <EmptyState title="No matching assets" description="Adjust your filters to see other assets in your inventory." />
-        )}
-        <PaginationBar page={page} totalPages={totalPages} onPage={setPage} showing={pagedAssets.length} total={assets.length} />
-        <div className="flex flex-wrap justify-between gap-2 border-t px-5 py-3 text-[11px] text-quiet">
-          <span>
-            {assets.length} of {data.assets.length} assets
-          </span>
-          <span>{live ? "Tango engine inventory · one row per hostname" : "No engine connected"}</span>
-        </div>
-      </Panel>
+          </>
+        }
+        action={
+          chosen.length > 0 && (
+            <HintButton hint="Change the ticked hosts together" size="sm" className="motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in" onClick={() => setEditing(chosen)}>
+              <PencilIcon /> Edit {chosen.length} {chosen.length === 1 ? "host" : "hosts"}
+            </HintButton>
+          )
+        }
+        onRowClick={(a) => navigate(assetPath(a.id))}
+        rowClassName={(a) => (picked.has(a.id) ? "bg-primary/6 hover:bg-primary/8" : undefined)}
+      />
+      <HostEditor hosts={editing} onClose={() => setEditing(null)} />
     </>
   )
 }

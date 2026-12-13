@@ -63,6 +63,12 @@ export function formatNumber(num: number): string {
   return num.toString();
 }
 
+/** Error text from the http layer, which formats errors as "<status>:<message>". */
+export function errorText(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw.replace(/^\d+:/, "");
+}
+
 export function timeAgo(date: Date | string): string {
   const d = typeof date === "string" ? new Date(date) : date;
   const now = new Date();

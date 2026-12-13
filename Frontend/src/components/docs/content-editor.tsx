@@ -19,9 +19,10 @@ import {
   TableIcon,
   Trash2Icon,
 } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { SortableItem, SortableList } from "@/components/shared/sortable"
+import { Panel, StatusDot } from "@/components/surface/primitives"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -68,6 +69,19 @@ const TOOLBAR: { icon: typeof BoldIcon; label: string; edit: Edit }[] = [
   },
 ]
 
+const Toolbar = React.memo(function Toolbar({ disabled, onApply }: { disabled: boolean; onApply: (edit: Edit) => void }) {
+  return TOOLBAR.map(({ icon: Icon, label, edit }) => (
+    <Tooltip key={label}>
+      <TooltipTrigger asChild>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={label} disabled={disabled} onClick={() => onApply(edit)}>
+          <Icon />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  ))
+})
+
 function MarkdownField({
   id,
   value,
@@ -83,10 +97,10 @@ function MarkdownField({
   const ref = React.useRef<HTMLTextAreaElement>(null)
   const [view, setView] = React.useState<"split" | "write" | "preview">("split")
 
-  const apply = ({ before, after = "", placeholder = "", block }: Edit) => {
+  const apply = React.useCallback(({ before, after = "", placeholder = "", block }: Edit) => {
     const ta = ref.current
     if (!ta) return
-    const { selectionStart: s, selectionEnd: e } = ta
+    const { selectionStart: s, selectionEnd: e, value } = ta
     const selected = value.slice(s, e) || placeholder
     // Block syntax has to start a line.
     const lead = block && s > 0 && value[s - 1] !== "\n" ? "\n\n" : ""
@@ -97,29 +111,12 @@ function MarkdownField({
       ta.focus()
       ta.setSelectionRange(cursor, cursor + selected.length)
     })
-  }
+  }, [onChange])
 
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="flex flex-wrap items-center gap-0.5 border-b bg-muted/40 px-1.5 py-1">
-        {TOOLBAR.map(({ icon: Icon, label, edit }) => (
-          <Tooltip key={label}>
-            <TooltipTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-7"
-                aria-label={label}
-                disabled={view === "preview"}
-                onClick={() => apply(edit)}
-              >
-                <Icon />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{label}</TooltipContent>
-          </Tooltip>
-        ))}
+        <Toolbar disabled={view === "preview"} onApply={apply} />
         <Tabs value={view} onValueChange={(v) => setView(v as typeof view)} className="ml-auto">
           <TabsList className="h-7">
             <TabsTrigger value="write" className="h-6 px-2 text-xs">Write</TabsTrigger>
@@ -151,280 +148,442 @@ function MarkdownField({
 
 // ── Feature rows ───────────────────────────────────────────────────────────
 
+const newKey = () => Math.random().toString(36).slice(2, 10)
+
+// Plain text until you point at it or type in it, so the list is not a wall of boxes.
+const BARE_INPUT = "border-transparent bg-transparent px-2 shadow-none hover:bg-muted/60 focus-visible:bg-transparent dark:bg-transparent dark:hover:bg-muted/60"
+
 function FeaturesEditor({ features, onChange }: { features: DocsFeature[]; onChange: (f: DocsFeature[]) => void }) {
+  // Features have no id of their own; these follow them around while the list is edited.
+  const [keys, setKeys] = React.useState(() => features.map(newKey))
+  const [addedKey, setAddedKey] = React.useState<string | null>(null)
+  if (keys.length !== features.length) setKeys(features.map((_, i) => keys[i] ?? newKey()))
+
   const set = (i: number, patch: Partial<DocsFeature>) => onChange(features.map((f, j) => (j === i ? { ...f, ...patch } : f)))
+  const sort = (next: string[]) => {
+    setKeys(next)
+    onChange(next.map((key) => features[keys.indexOf(key)]))
+  }
+  const add = () => {
+    const key = newKey()
+    setAddedKey(key)
+    setKeys([...keys, key])
+    onChange([...features, { name: "", description: "", status: "planned" }])
+  }
+  const remove = (i: number) => {
+    setKeys(keys.filter((_, j) => j !== i))
+    onChange(features.filter((_, j) => j !== i))
+  }
+
   return (
-    <div className="space-y-2">
-      <Label>Features</Label>
-      {features.map((f, i) => (
-        <div key={i} className="grid gap-2 rounded-lg border p-2 sm:grid-cols-[1fr_8.5rem_auto] lg:grid-cols-[14rem_1fr_8.5rem_auto]">
-          <Input value={f.name} placeholder="Feature" onChange={(e) => set(i, { name: e.target.value })} aria-label="Feature name" />
-          <Input
-            value={f.description}
-            placeholder="Description"
-            className="sm:col-span-2 lg:col-span-1"
-            onChange={(e) => set(i, { description: e.target.value })}
-            aria-label="Feature description"
-          />
-          <Select value={f.status} onValueChange={(v) => set(i, { status: v as FeatureStatus })}>
-            <SelectTrigger aria-label="Status">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(Object.keys(FEATURE_STATUS) as FeatureStatus[]).map((s) => (
-                <SelectItem key={s} value={s}>
-                  {FEATURE_STATUS[s].label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="flex">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              disabled={i === 0}
-              aria-label="Move up"
-              onClick={() => {
-                const next = [...features]
-                ;[next[i - 1], next[i]] = [next[i], next[i - 1]]
-                onChange(next)
-              }}
-            >
-              <ArrowUpIcon />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="text-destructive"
-              aria-label="Remove feature"
-              onClick={() => onChange(features.filter((_, j) => j !== i))}
-            >
-              <Trash2Icon />
-            </Button>
-          </div>
-        </div>
-      ))}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() => onChange([...features, { name: "", description: "", status: "planned" }])}
-      >
-        <PlusIcon /> Add feature
-      </Button>
+    <div>
+      <div className="flex items-center justify-between">
+        <Label>Features</Label>
+        <Button type="button" variant="ghost" size="sm" onClick={add}>
+          <PlusIcon /> Add feature
+        </Button>
+      </div>
+      {features.length > 0 && (
+        <SortableList
+          label="Features"
+          ids={keys}
+          onSort={sort}
+          className="mt-1.5 divide-y border-y"
+          renderItem={(key) => {
+            const i = keys.indexOf(key)
+            const f = features[i]
+            if (!f) return null
+            return (
+              <SortableItem key={key} id={key}>
+                <div
+                  className={cn(
+                    "group/feature flex items-center gap-1 bg-card py-1.5 transition-shadow duration-150 group-data-[dragging]/sortable:shadow-xl",
+                    addedKey === key && "motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300",
+                  )}
+                >
+                  <span data-drag-handle className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center text-quiet active:cursor-grabbing">
+                    <GripVerticalIcon className="size-3.5" aria-hidden />
+                  </span>
+                  <div className="grid min-w-0 flex-1 gap-x-1 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                    <Input
+                      value={f.name}
+                      placeholder="Feature"
+                      aria-label="Feature name"
+                      autoFocus={addedKey === key}
+                      className={cn(BARE_INPUT, "font-medium")}
+                      onChange={(e) => set(i, { name: e.target.value })}
+                    />
+                    <Input
+                      value={f.description}
+                      placeholder="Description"
+                      aria-label="Feature description"
+                      className={cn(BARE_INPUT, "text-muted-foreground focus-visible:text-foreground")}
+                      onChange={(e) => set(i, { description: e.target.value })}
+                    />
+                  </div>
+                  <Select value={f.status} onValueChange={(v) => set(i, { status: v as FeatureStatus })}>
+                    <SelectTrigger aria-label="Status" className="w-32 shrink-0 border-transparent bg-transparent px-2 shadow-none hover:bg-muted/60 dark:bg-transparent dark:hover:bg-muted/60">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(FEATURE_STATUS) as FeatureStatus[]).map((s) => (
+                        <SelectItem key={s} value={s}>
+                          <StatusDot tone={FEATURE_STATUS[s].tone}>{FEATURE_STATUS[s].label}</StatusDot>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-quiet hover:bg-destructive/10 hover:text-destructive"
+                    aria-label={`Remove ${f.name || "feature"}`}
+                    title="Remove"
+                    onClick={() => remove(i)}
+                  >
+                    <Trash2Icon />
+                  </Button>
+                </div>
+              </SortableItem>
+            )
+          }}
+        />
+      )}
     </div>
   )
 }
 
 // ── Section list (drag to reorder) ─────────────────────────────────────────
 
-function moveSection(sections: DocsSection[], fromId: string, toId: string | null, group: DocsGroup) {
-  const from = sections.find((s) => s.id === fromId)
-  if (!from || fromId === toId) return sections
-  const rest = sections.filter((s) => s.id !== fromId)
-  const moved = { ...from, group }
-  if (toId === null) {
-    // Dropped on a group's end: after that group's last section.
-    let at = -1
-    rest.forEach((s, i) => s.group === group && (at = i))
-    rest.splice(at + 1, 0, moved)
-  } else {
-    rest.splice(rest.findIndex((s) => s.id === toId), 0, moved)
-  }
+type UpdateContent = (change: (c: DocsContent) => DocsContent) => void
+
+/** Adds or moves a section to the end of a group. */
+function moveToGroupEnd(sections: DocsSection[], section: DocsSection, group: DocsGroup) {
+  const rest = sections.filter((s) => s.id !== section.id)
+  let at = -1
+  rest.forEach((s, i) => s.group === group && (at = i))
+  rest.splice(at + 1, 0, { ...section, group })
   return rest
 }
 
-function SectionList({
-  sections,
+// The second group's heading is a row of the list itself, so a section dragged past it changes
+// group. Section ids cannot contain a colon.
+const TECHNICAL_HEADING = "group:technical"
+
+function listOrder(sections: DocsSection[]) {
+  const ids = (group: DocsGroup) => sections.filter((s) => s.group === group).map((s) => s.id)
+  return [...ids("pitch"), TECHNICAL_HEADING, ...ids("technical")]
+}
+
+function applyOrder(sections: DocsSection[], order: string[]) {
+  const split = order.indexOf(TECHNICAL_HEADING)
+  const next: DocsSection[] = []
+  order.forEach((id, i) => {
+    const section = sections.find((s) => s.id === id)
+    if (!section) return
+    const group: DocsGroup = i < split ? "pitch" : "technical"
+    next.push(section.group === group ? section : { ...section, group })
+  })
+  return next
+}
+
+const rowId = (id: string) => `docs-row-${id}`
+
+const SectionRow = React.memo(function SectionRow({
+  section: s,
   selected,
+  first,
+  last,
   onSelect,
-  onChange,
-  onAdd,
+  onNudge,
+  onToggle,
 }: {
-  sections: DocsSection[]
-  selected: string | null
+  section: DocsSection
+  selected: boolean
+  first: boolean
+  last: boolean
   onSelect: (id: string) => void
-  onChange: (s: DocsSection[]) => void
-  onAdd: (kind: string, group: DocsGroup) => void
+  onNudge: (id: string, dir: -1 | 1) => void
+  onToggle: (id: string) => void
 }) {
-  const [dragging, setDragging] = React.useState<string | null>(null)
-  const [over, setOver] = React.useState<string | null>(null)
-
-  const nudge = (id: string, dir: -1 | 1) => {
-    const group = sections.find((s) => s.id === id)!.group
-    const inGroup = sections.filter((s) => s.group === group)
-    const i = inGroup.findIndex((s) => s.id === id)
-    const target = inGroup[i + dir]
-    if (!target) return
-    onChange(dir === -1 ? moveSection(sections, id, target.id, group) : moveSection(sections, target.id, id, group))
-  }
-
   return (
-    <div className="space-y-5">
-      {(["pitch", "technical"] as const).map((group) => {
-        const items = sections.filter((s) => s.group === group)
-        return (
-          <div key={group}>
-            <div className="mb-1.5 flex items-center justify-between px-1">
-              <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{GROUP_LABELS[group]}</span>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-6" aria-label={`Add section to ${GROUP_LABELS[group]}`}>
-                    <PlusIcon />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
-                  {Object.entries(SECTION_KINDS).map(([kind, k]) => (
-                    <DropdownMenuItem key={kind} onSelect={() => onAdd(kind, group)} className="flex-col items-start gap-0">
-                      <span>{k.label}</span>
-                      <span className="text-xs text-muted-foreground">{k.description}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            <ul
-              className={cn("min-h-10 space-y-0.5 rounded-lg p-0.5", dragging && over === `end:${group}` && "bg-primary/5")}
-              onDragOver={(e) => {
-                if (!dragging) return
-                e.preventDefault()
-                if (e.target === e.currentTarget) setOver(`end:${group}`)
-              }}
-              onDrop={(e) => {
-                e.preventDefault()
-                if (dragging && over === `end:${group}`) onChange(moveSection(sections, dragging, null, group))
-                setDragging(null)
-                setOver(null)
-              }}
-            >
-              {items.map((s, i) => (
-                <li
-                  key={s.id}
-                  draggable
-                  onDragStart={(e) => {
-                    setDragging(s.id)
-                    e.dataTransfer.effectAllowed = "move"
-                  }}
-                  onDragEnd={() => {
-                    setDragging(null)
-                    setOver(null)
-                  }}
-                  onDragOver={(e) => {
-                    if (!dragging) return
-                    e.preventDefault()
-                    e.stopPropagation()
-                    setOver(s.id)
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault()
-                    e.stopPropagation()
-                    if (dragging) onChange(moveSection(sections, dragging, s.id, group))
-                    setDragging(null)
-                    setOver(null)
-                  }}
-                  className={cn(
-                    "group flex items-center gap-1 rounded-md border border-transparent pr-1 text-sm",
-                    selected === s.id ? "border-border bg-muted" : "hover:bg-muted/60",
-                    dragging === s.id && "opacity-40",
-                    over === s.id && dragging !== s.id && "border-t-primary",
-                  )}
-                >
-                  <GripVerticalIcon className="size-4 shrink-0 cursor-grab text-muted-foreground" aria-hidden />
-                  <button
-                    type="button"
-                    className={cn("min-w-0 flex-1 truncate py-1.5 text-left", s.hidden && "text-muted-foreground line-through")}
-                    onClick={() => onSelect(s.id)}
-                  >
-                    {s.title || "Untitled"}
-                  </button>
-                  {s.kind !== "markdown" && (
-                    <Badge variant="outline" className="hidden h-4 px-1 text-[10px] sm:inline-flex">
-                      {SECTION_KINDS[s.kind]?.label ?? s.kind}
-                    </Badge>
-                  )}
-                  <div className="flex opacity-0 group-hover:opacity-100 focus-within:opacity-100">
-                    <Button type="button" variant="ghost" size="icon" className="size-6" disabled={i === 0} onClick={() => nudge(s.id, -1)} aria-label="Move up">
-                      <ArrowUpIcon />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-6"
-                      disabled={i === items.length - 1}
-                      onClick={() => nudge(s.id, 1)}
-                      aria-label="Move down"
-                    >
-                      <ArrowDownIcon />
-                    </Button>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-6"
-                    onClick={() => onChange(sections.map((x) => (x.id === s.id ? { ...x, hidden: !x.hidden } : x)))}
-                    aria-label={s.hidden ? "Show section" : "Hide section"}
-                  >
-                    {s.hidden ? <EyeOffIcon /> : <EyeIcon />}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
-      })}
-      <p className="px-1 text-xs text-muted-foreground">Drag to reorder, including between groups. Hidden sections stay in the draft but are not shown.</p>
+    <SortableItem id={s.id}>
+      <div
+        id={rowId(s.id)}
+        className={cn(
+          "group/row relative flex h-9 items-center overflow-hidden rounded-md pr-2 text-[13px] transition-[background-color,box-shadow] duration-150 select-none",
+          "before:absolute before:inset-y-0 before:left-0 before:w-[3px] before:bg-primary before:transition-opacity",
+          selected ? "bg-accent before:opacity-100" : "bg-card before:opacity-0 hover:bg-accent",
+          "group-data-[dragging]/sortable:bg-popover group-data-[dragging]/sortable:shadow-xl group-data-[dragging]/sortable:ring-1 group-data-[dragging]/sortable:ring-primary group-data-[dragging]/sortable:ring-inset",
+        )}
+      >
+        <span data-drag-handle className="flex h-full w-8 shrink-0 cursor-grab touch-none items-center justify-center text-quiet active:cursor-grabbing">
+          <GripVerticalIcon className="size-3.5" aria-hidden />
+        </span>
+        <button
+          type="button"
+          data-drag-handle
+          aria-current={selected || undefined}
+          className={cn(
+            "h-full min-w-0 flex-1 truncate text-left outline-none focus-visible:underline",
+            s.hidden ? "text-quiet line-through" : selected ? "font-medium text-foreground" : "text-muted-foreground",
+          )}
+          onClick={() => onSelect(s.id)}
+        >
+          {s.title || "Untitled"}
+        </button>
+        <span className="ml-2 shrink-0 text-[11px] text-quiet">
+          {s.hidden ? <EyeOffIcon className="size-3.5" aria-label="Hidden" /> : s.kind !== "markdown" && (SECTION_KINDS[s.kind]?.label ?? s.kind)}
+        </span>
+        <div className="absolute inset-y-0 right-1 flex items-center bg-accent pl-2 opacity-0 transition-opacity duration-150 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100 group-data-[dragging]/sortable:opacity-0 pointer-coarse:opacity-100">
+          <Button type="button" variant="ghost" size="icon-xs" disabled={first} onClick={() => onNudge(s.id, -1)} aria-label="Move up" title="Move up">
+            <ArrowUpIcon />
+          </Button>
+          <Button type="button" variant="ghost" size="icon-xs" disabled={last} onClick={() => onNudge(s.id, 1)} aria-label="Move down" title="Move down">
+            <ArrowDownIcon />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => onToggle(s.id)}
+            aria-label={s.hidden ? "Show section" : "Hide section"}
+            title={s.hidden ? "Show" : "Hide"}
+          >
+            {s.hidden ? <EyeOffIcon /> : <EyeIcon />}
+          </Button>
+        </div>
+      </div>
+    </SortableItem>
+  )
+})
+
+function GroupHeading({ group, onAdd }: { group: DocsGroup; onAdd: (kind: string, group: DocsGroup) => void }) {
+  return (
+    <div className="flex h-9 shrink-0 items-center justify-between bg-card pl-2.5">
+      <span className="eyebrow text-quiet">{GROUP_LABELS[group]}</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" aria-label={`Add section to ${GROUP_LABELS[group]}`} title="Add section">
+            <PlusIcon />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          {Object.entries(SECTION_KINDS).map(([kind, k]) => (
+            <DropdownMenuItem key={kind} onSelect={() => onAdd(kind, group)} className="flex-col items-start gap-0">
+              <span>{k.label}</span>
+              <span className="text-xs text-muted-foreground">{k.description}</span>
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
 
+interface SectionListProps {
+  sections: DocsSection[]
+  selected: string | null
+  onSelect: (id: string) => void
+  update: UpdateContent
+  onAdd: (kind: string, group: DocsGroup) => void
+}
+
+/** True when nothing the list shows has changed, so typing in a section's text leaves it alone. */
+function sameList(a: SectionListProps, b: SectionListProps) {
+  return (
+    a.selected === b.selected &&
+    a.onSelect === b.onSelect &&
+    a.update === b.update &&
+    a.onAdd === b.onAdd &&
+    a.sections.length === b.sections.length &&
+    a.sections.every((s, i) => {
+      const t = b.sections[i]
+      return s === t || (s.id === t.id && s.title === t.title && s.kind === t.kind && s.group === t.group && !s.hidden === !t.hidden)
+    })
+  )
+}
+
+const SectionList = React.memo(function SectionList({ sections, selected, onSelect, update, onAdd }: SectionListProps) {
+  const order = listOrder(sections)
+
+  const sort = React.useCallback(
+    (next: string[]) => update((c) => ({ ...c, sections: applyOrder(c.sections, next) })),
+    [update],
+  )
+  const nudge = React.useCallback(
+    (id: string, dir: -1 | 1) =>
+      update((c) => {
+        const next = listOrder(c.sections)
+        const i = next.indexOf(id)
+        if (next[i + dir] === undefined) return c
+        ;[next[i], next[i + dir]] = [next[i + dir], next[i]]
+        return { ...c, sections: applyOrder(c.sections, next) }
+      }),
+    [update],
+  )
+  const toggle = React.useCallback(
+    (id: string) => update((c) => ({ ...c, sections: c.sections.map((s) => (s.id === id ? { ...s, hidden: !s.hidden } : s)) })),
+    [update],
+  )
+
+  return (
+    <div className="flex flex-col p-2 lg:max-h-[calc(100vh-6rem)]">
+      <GroupHeading group="pitch" onAdd={onAdd} />
+      <SortableList
+        label="Sections"
+        ids={order}
+        onSort={sort}
+        className="min-h-0 space-y-0.5 overflow-x-hidden overflow-y-auto overscroll-contain"
+        renderItem={(id) => {
+          if (id === TECHNICAL_HEADING) {
+            return (
+              <SortableItem key={id} id={id} className="pt-2">
+                <GroupHeading group="technical" onAdd={onAdd} />
+              </SortableItem>
+            )
+          }
+          const section = sections.find((s) => s.id === id)
+          if (!section) return null
+          return (
+            <SectionRow
+              key={id}
+              section={section}
+              selected={selected === id}
+              first={order[0] === id}
+              last={order[order.length - 1] === id}
+              onSelect={onSelect}
+              onNudge={nudge}
+              onToggle={toggle}
+            />
+          )
+        }}
+      />
+      <p className="px-2.5 pt-3 pb-1 text-xs text-quiet">Drag to reorder. Hidden sections stay in the draft only.</p>
+    </div>
+  )
+}, sameList)
+
 // ── Editor ─────────────────────────────────────────────────────────────────
+
+/** Edits the anchor. Only a usable one reaches the document, so two sections never share an id. */
+function AnchorInput({ value, taken, onChange }: { value: string; taken: (id: string) => boolean; onChange: (id: string) => void }) {
+  const [draft, setDraft] = React.useState({ text: value, of: value })
+  // Another section was selected, or the anchor changed elsewhere.
+  if (draft.of !== value) setDraft({ text: value, of: value })
+  const problem = !SECTION_ID.test(draft.text)
+    ? "Lowercase letters, digits and dashes."
+    : draft.text !== value && taken(draft.text)
+      ? "Another section uses this anchor."
+      : null
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="s-id">Anchor</Label>
+      <Input
+        id="s-id"
+        value={draft.text}
+        aria-invalid={problem !== null}
+        className="font-mono"
+        onChange={(e) => {
+          const text = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-")
+          const usable = SECTION_ID.test(text) && (text === value || !taken(text))
+          setDraft({ text, of: usable ? text : value })
+          if (usable && text !== value) onChange(text)
+        }}
+        onBlur={() => setDraft({ text: value, of: value })}
+      />
+      <p className={cn("text-xs", problem ? "text-destructive" : "text-muted-foreground")}>{problem ?? `/docs#${value}`}</p>
+    </div>
+  )
+}
+
+const SectionPreview = React.memo(function SectionPreview({
+  section,
+  content,
+  live,
+  changelog,
+}: {
+  section: DocsSection
+  content: DocsContent
+  live?: DocsLive | null
+  changelog?: DocsChangelogEntry[]
+}) {
+  const KindBlock = SECTION_KINDS[section.kind]?.Block
+  return (
+    <div className="space-y-6">
+      <h2 className="text-2xl font-semibold tracking-tight">{section.title}</h2>
+      <DocMarkdown>{section.body}</DocMarkdown>
+      {KindBlock && <KindBlock section={section} content={content} live={live} changelog={changelog} />}
+    </div>
+  )
+})
 
 export function ContentEditor({
   content,
-  onChange,
+  update,
+  active,
   live,
   changelog,
 }: {
   content: DocsContent
-  onChange: (c: DocsContent) => void
+  /** Must be stable. */
+  update: UpdateContent
+  /** Whether this tab is showing. */
+  active: boolean
   live?: DocsLive | null
   changelog?: DocsChangelogEntry[]
 }) {
-  const [selectedId, setSelectedId] = React.useState<string | null>(content.sections[0]?.id ?? null)
-  // Holds the id awaiting confirmation, so selecting another section cancels it.
-  const [confirmingId, setConfirmingId] = React.useState<string | null>(null)
-  const selected = content.sections.find((s) => s.id === selectedId) ?? null
-  const setSections = (sections: DocsSection[]) => onChange({ ...content, sections })
-  const setProduct = (patch: Partial<DocsContent["product"]>) => onChange({ ...content, product: { ...content.product, ...patch } })
+  const [selectedId, setSelectedId] = React.useState<string | null>(null)
+  const [deleting, setDeleting] = React.useState(false)
+  // Falls back to the first section, also after a restore or a delete.
+  const selected = content.sections.find((s) => s.id === selectedId) ?? content.sections[0] ?? null
+  const currentId = selected?.id ?? null
 
-  const updateSelected = (patch: Partial<DocsSection>) => {
-    if (!selected) return
-    setSections(content.sections.map((s) => (s.id === selected.id ? { ...s, ...patch } : s)))
-    if (patch.id !== undefined) setSelectedId(patch.id)
+  // The preview catches up after the fields do, so typing and switching never wait for it.
+  const shown = React.useDeferredValue(React.useMemo(() => ({ section: selected, content }), [selected, content]))
+
+  const setProduct = (patch: Partial<DocsContent["product"]>) => update((c) => ({ ...c, product: { ...c.product, ...patch } }))
+
+  const updateSelected = React.useCallback(
+    (patch: Partial<DocsSection>) => {
+      update((c) => ({ ...c, sections: c.sections.map((s) => (s.id === currentId ? { ...s, ...patch } : s)) }))
+      if (patch.id !== undefined) setSelectedId(patch.id)
+    },
+    [update, currentId],
+  )
+  const setBody = React.useCallback((body: string) => updateSelected({ body }), [updateSelected])
+
+  const sectionsRef = React.useRef(content.sections)
+  React.useEffect(() => {
+    sectionsRef.current = content.sections
+  }, [content.sections])
+
+  const addSection = React.useCallback(
+    (kind: string, group: DocsGroup) => {
+      const base = slugify(SECTION_KINDS[kind]?.label ?? "section")
+      let id = base
+      for (let n = 2; sectionsRef.current.some((s) => s.id === id); n++) id = `${base}-${n}`
+      const section: DocsSection = { id, group, kind, title: SECTION_KINDS[kind]?.label ?? "New section", body: "" }
+      if (kind === "features") section.features = []
+      update((c) => ({ ...c, sections: moveToGroupEnd(c.sections, section, group) }))
+      setSelectedId(id)
+      requestAnimationFrame(() => document.getElementById(rowId(id))?.scrollIntoView({ block: "nearest", behavior: "smooth" }))
+    },
+    [update],
+  )
+
+  const deleteSelected = () => {
+    const i = content.sections.findIndex((s) => s.id === currentId)
+    const next = content.sections.filter((s) => s.id !== currentId)
+    update((c) => ({ ...c, sections: c.sections.filter((s) => s.id !== currentId) }))
+    setSelectedId(next[Math.min(i, next.length - 1)]?.id ?? null)
   }
-
-  const addSection = (kind: string, group: DocsGroup) => {
-    const base = slugify(SECTION_KINDS[kind]?.label ?? "section")
-    let id = base
-    for (let n = 2; content.sections.some((s) => s.id === id); n++) id = `${base}-${n}`
-    const section: DocsSection = { id, group, kind, title: SECTION_KINDS[kind]?.label ?? "New section", body: "" }
-    if (kind === "features") section.features = []
-    setSections(moveSection([...content.sections, section], id, null, group))
-    setSelectedId(id)
-  }
-
-  const idTaken = selected ? content.sections.filter((s) => s.id === selected.id).length > 1 : false
-  const idInvalid = selected ? !SECTION_ID.test(selected.id) : false
-  const KindBlock = selected ? SECTION_KINDS[selected.kind]?.Block : undefined
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardContent className="grid gap-4 p-5 md:grid-cols-2">
+    <div className="space-y-5">
+      <Panel>
+        <div className="grid gap-4 p-5 md:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="p-name">Product name</Label>
             <Input id="p-name" value={content.product.name} onChange={(e) => setProduct({ name: e.target.value })} />
@@ -445,41 +604,35 @@ export function ContentEditor({
             <Label htmlFor="p-cta-url">Call to action URL</Label>
             <Input id="p-cta-url" value={content.product.cta_url ?? ""} placeholder="https://" onChange={(e) => setProduct({ cta_url: e.target.value })} />
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </Panel>
 
-      <div className="grid gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <Card className="h-fit lg:sticky lg:top-20">
-          <CardContent className="p-3">
-            <SectionList sections={content.sections} selected={selectedId} onSelect={setSelectedId} onChange={setSections} onAdd={addSection} />
-          </CardContent>
-        </Card>
+      <div className="grid gap-5 lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <Panel className="h-fit lg:sticky lg:top-20">
+          {/* Out of the page while hidden: the drag list measures its rows, and hidden rows have no size. */}
+          {active && <SectionList sections={content.sections} selected={currentId} onSelect={setSelectedId} update={update} onAdd={addSection} />}
+        </Panel>
 
         {selected ? (
-          <Card>
-            <CardContent className="space-y-5 p-5">
+          <Panel className="h-fit">
+            <div className="space-y-5 p-5">
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-1.5 md:col-span-2">
                   <Label htmlFor="s-title">Title</Label>
                   <Input id="s-title" value={selected.title} onChange={(e) => updateSelected({ title: e.target.value })} />
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="s-id">Anchor</Label>
-                  <Input
-                    id="s-id"
-                    value={selected.id}
-                    aria-invalid={idInvalid || idTaken}
-                    className="font-mono"
-                    onChange={(e) => updateSelected({ id: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })}
-                  />
-                  <p className={cn("text-xs", idInvalid || idTaken ? "text-destructive" : "text-muted-foreground")}>
-                    {idTaken ? "Another section uses this anchor." : idInvalid ? "Lowercase letters, digits and dashes." : `/docs#${selected.id}`}
-                  </p>
-                </div>
+                <AnchorInput
+                  value={selected.id}
+                  taken={(id) => content.sections.some((s) => s.id === id)}
+                  onChange={(id) => updateSelected({ id })}
+                />
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Group</Label>
-                    <Select value={selected.group} onValueChange={(v) => setSections(moveSection(content.sections, selected.id, null, v as DocsGroup))}>
+                    <Select
+                      value={selected.group}
+                      onValueChange={(v) => update((c) => ({ ...c, sections: moveToGroupEnd(c.sections, selected, v as DocsGroup) }))}
+                    >
                       <SelectTrigger className="w-full">
                         <SelectValue />
                       </SelectTrigger>
@@ -491,7 +644,10 @@ export function ContentEditor({
                   </div>
                   <div className="space-y-1.5">
                     <Label>Type</Label>
-                    <Select value={selected.kind} onValueChange={(kind) => updateSelected({ kind, ...(kind === "features" && !selected.features ? { features: [] } : {}) })}>
+                    <Select
+                      value={selected.kind}
+                      onValueChange={(kind) => updateSelected({ kind, ...(kind === "features" && !selected.features ? { features: [] } : {}) })}
+                    >
                       <SelectTrigger className="w-full">
                         <SelectValue />
                       </SelectTrigger>
@@ -517,55 +673,36 @@ export function ContentEditor({
                 <MarkdownField
                   id="s-body"
                   value={selected.body}
-                  onChange={(body) => updateSelected({ body })}
-                  preview={
-                    <div className="space-y-6">
-                      <h2 className="text-2xl font-semibold tracking-tight">{selected.title}</h2>
-                      <DocMarkdown>{selected.body}</DocMarkdown>
-                      {KindBlock && <KindBlock section={selected} content={content} live={live} changelog={changelog} />}
-                    </div>
-                  }
+                  onChange={setBody}
+                  preview={shown.section && <SectionPreview section={shown.section} content={shown.content} live={live} changelog={changelog} />}
                 />
               </div>
 
               {selected.kind === "features" && (
-                <FeaturesEditor features={selected.features ?? []} onChange={(features) => updateSelected({ features })} />
+                <FeaturesEditor key={selected.id} features={selected.features ?? []} onChange={(features) => updateSelected({ features })} />
               )}
-
-              <div className="flex justify-end border-t pt-4">
-                {confirmingId === selected.id ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted-foreground">Delete “{selected.title}”?</span>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmingId(null)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={() => {
-                        const i = content.sections.findIndex((s) => s.id === selected.id)
-                        const next = content.sections.filter((s) => s.id !== selected.id)
-                        setSections(next)
-                        setSelectedId(next[Math.min(i, next.length - 1)]?.id ?? null)
-                      }}
-                    >
-                      Delete
-                    </Button>
-                  </div>
-                ) : (
-                  <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmingId(selected.id)}>
-                    <Trash2Icon /> Delete section
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+            <div className="flex justify-end border-t px-5 py-3">
+              <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setDeleting(true)}>
+                <Trash2Icon /> Delete section
+              </Button>
+            </div>
+          </Panel>
         ) : (
-          <Card>
-            <CardContent className="p-10 text-center text-sm text-muted-foreground">Select a section, or add one with +.</CardContent>
-          </Card>
+          <Panel>
+            <p className="p-10 text-center text-sm text-muted-foreground">Add a section with +.</p>
+          </Panel>
         )}
       </div>
+
+      <ConfirmDialog
+        open={deleting}
+        onOpenChange={setDeleting}
+        title="Delete this section?"
+        description={`"${selected?.title || "Untitled"}" leaves the draft. The live page changes only when you publish.`}
+        confirmLabel="Delete"
+        onConfirm={deleteSelected}
+      />
     </div>
   )
 }
