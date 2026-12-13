@@ -35,6 +35,7 @@ export const ROUTES = {
 } as const
 
 export const assetPath = (id: string) => `/assets/${encodeURIComponent(id)}`
+export const reportPath = (scanId: string) => `/reports/${encodeURIComponent(scanId)}`
 export const findingPath = (id: string) => `/findings/${encodeURIComponent(id)}`
 
 /** CTEM product routes that use the SurfaceProvider data layer. */

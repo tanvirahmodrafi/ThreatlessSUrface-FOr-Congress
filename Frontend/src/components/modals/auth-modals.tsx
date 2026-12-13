@@ -1,20 +1,23 @@
-// Authentication profile create/edit and validation result display.
+// Saving a login that scans can use, and the result of checking one.
 
 import * as React from "react"
 import { useNavigate } from "react-router"
-import { CircleCheckIcon, LockIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleAlertIcon, CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import { OptionSelect } from "@/components/surface/option-select"
-import { IconTile, Notice } from "@/components/surface/primitives"
-import { ROUTES } from "@/lib/routes"
+import { IconTile } from "@/components/surface/primitives"
 import { AUTH_TYPE_BY_METHOD } from "@/lib/live/map"
+import { ROUTES } from "@/lib/routes"
 import { useSurface, type ProfileInput } from "@/lib/store"
 import { AUTH_METHODS, type AuthMethod, type CredentialInput } from "@/lib/types"
-import { Field, Frame } from "./frame"
+import { cn } from "@/lib/utils"
+import { Frame } from "./frame"
+import { Message } from "./launch-parts"
 
 type Spec = [key: string, label: string, placeholder: string, secret?: boolean, wide?: boolean]
 
@@ -43,43 +46,43 @@ const METHOD_FIELDS: Record<AuthMethod, Spec[]> = {
     ["token_url", "Token URL", "https://auth.example.com/oauth/token"],
     ["client_id", "Client ID", "client-id"],
     ["client_secret", "Client secret", "Client secret", true],
-    ["scope", "Scopes", "read:assets"],
+    ["scope", "Scopes (optional)", "read:assets"],
   ],
 }
 
-function MethodFields({
-  method,
-  values,
-  onChange,
-  keepHint,
-}: {
-  method: AuthMethod
-  values: CredentialInput
-  onChange: (key: string, value: string) => void
-  keepHint: boolean
-}) {
-  return METHOD_FIELDS[method].map(([key, label, placeholder, secret, wide]) => (
-    <Field key={key} label={label} className={wide ? "sm:col-span-2" : undefined}>
-      <Input
-        type={secret ? "password" : "text"}
-        placeholder={secret && keepHint ? "Leave blank to keep the stored value" : placeholder}
-        autoComplete="off"
-        aria-label={label}
-        value={values[key] ?? ""}
-        onChange={(e) => onChange(key, e.target.value)}
-      />
-    </Field>
-  ))
+/** The engine stores these only; Web login has no engine equivalent yet. */
+const METHODS = AUTH_METHODS.filter((m) => AUTH_TYPE_BY_METHOD[m])
+
+const FIELD = "h-10 px-3"
+
+const HOST = /^(?:\*\.)?(?:[a-z0-9-]+\.)+[a-z]{2,}$/i
+
+/** A label with its problem beside it, so a message never moves the form. */
+function Row({ label, htmlFor, problem, className, children }: { label: string; htmlFor?: string; problem?: string | false; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={className}>
+      <div className="mb-1 flex h-4 items-center justify-between gap-3">
+        <Label htmlFor={htmlFor} className="shrink-0 text-[13px]">
+          {label}
+        </Label>
+        {problem && (
+          <Message icon={CircleAlertIcon} tone="text-negative" alert>
+            {problem}
+          </Message>
+        )}
+      </div>
+      {children}
+    </div>
+  )
 }
 
 export function AuthEdit({ profileId }: { profileId?: string }) {
-  const { live, data, closeModal, saveProfile } = useSurface()
-  const [creds, setCreds] = React.useState<CredentialInput>({})
-  const [busy, setBusy] = React.useState(false)
-  // The engine stores some methods only; Web login has no engine equivalent yet.
-  const methods = live ? AUTH_METHODS.filter((m) => AUTH_TYPE_BY_METHOD[m]) : AUTH_METHODS
+  const { data, closeModal, saveProfile } = useSurface()
   const navigate = useNavigate()
   const existing = data.profiles.find((p) => p.id === profileId)
+  const [creds, setCreds] = React.useState<CredentialInput>({})
+  const [busy, setBusy] = React.useState(false)
+  const [checked, setChecked] = React.useState(false)
   const [form, setForm] = React.useState<ProfileInput>(() =>
     existing
       ? {
@@ -91,33 +94,38 @@ export function AuthEdit({ profileId }: { profileId?: string }) {
           endpoint: existing.endpoint,
           autoUse: existing.autoUse,
         }
-      : { name: "", method: live ? "Bearer token" : "Web login", scope: "", role: "Standard user", endpoint: "/account", autoUse: false },
+      : { name: "", method: "Bearer token", scope: "", role: "Standard user", endpoint: "/account", autoUse: false },
   )
   const set = <K extends keyof ProfileInput>(k: K, v: ProfileInput[K]) => setForm((f) => ({ ...f, [k]: v }))
 
+  const host = form.scope.trim().toLowerCase()
+  const hostOk = HOST.test(host)
+  const fields = METHOD_FIELDS[form.method]
+  const missing = (key: string) => key !== "scope" && !creds[key]?.trim()
+  // Left blank, a saved login stays as it is, unless its method changes.
+  const keeps = !!existing && existing.method === form.method && fields.every(([key]) => !creds[key]?.trim())
+
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (busy) return
+    if (!form.name.trim() || !hostOk || (!keeps && fields.some(([key]) => missing(key)))) return setChecked(true)
     setBusy(true)
     const error = await saveProfile(form, creds)
     setBusy(false)
     if (error) return void toast.error(error)
     closeModal()
     navigate(ROUTES.authentication)
-    toast.success(live ? "Profile saved; credentials are encrypted by the engine" : "Profile metadata saved (no credentials stored)")
+    toast.success("Profile saved")
   }
 
   return (
-    <form onSubmit={save}>
+    <form onSubmit={save} noValidate>
       <Frame
-        title={existing ? "Edit authentication profile" : "Create authentication profile"}
-        subtitle={
-          live
-            ? "Reusable identity context for scope-bound deep scans on your Tango engine."
-            : "Reusable identity context for scope-bound Continuum deep assessments."
-        }
+        title={existing ? "Edit auth profile" : "Create auth profile"}
+        subtitle="A login your scans can use."
         footer={
           <>
-            <Button type="button" variant="outline" onClick={closeModal}>
+            <Button type="button" variant="ghost" onClick={closeModal}>
               Cancel
             </Button>
             <Button type="submit" disabled={busy}>
@@ -126,53 +134,88 @@ export function AuthEdit({ profileId }: { profileId?: string }) {
           </>
         }
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Profile name" htmlFor="profile-name">
-            <Input id="profile-name" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Production API Auth" />
-          </Field>
-          <Field label="Authentication method">
-            <OptionSelect<AuthMethod>
-              value={form.method}
-              label="Authentication method"
-              className="w-full"
-              options={methods}
-              onChange={(m) => {
-                set("method", m)
-                setCreds({})
-              }}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Row label="Name" htmlFor="profile-name" problem={checked && !form.name.trim() && "Required"}>
+            <Input
+              id="profile-name"
+              value={form.name}
+              onChange={(e) => set("name", e.target.value)}
+              aria-invalid={checked && !form.name.trim()}
+              placeholder="Production API"
+              autoComplete="off"
+              className={FIELD}
             />
-          </Field>
-          <Field label="Authorised domain / hostname scope" htmlFor="profile-scope">
+          </Row>
+          <Row label="Host" htmlFor="profile-scope" problem={checked && !hostOk && (host ? "Not a valid host" : "Required")}>
             <Input
               id="profile-scope"
               value={form.scope}
               onChange={(e) => set("scope", e.target.value)}
+              aria-invalid={checked && !hostOk}
               placeholder="api.example.com"
+              autoComplete="off"
+              autoCapitalize="none"
               spellCheck={false}
+              className={FIELD}
             />
-          </Field>
-          <Field label="Identity / role label" htmlFor="profile-role">
-            <Input id="profile-role" value={form.role} onChange={(e) => set("role", e.target.value)} placeholder="Standard user" />
-          </Field>
-          <Field label="Protected verification endpoint" htmlFor="profile-endpoint">
-            <Input id="profile-endpoint" value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder="/api/v1/me" />
-          </Field>
-          <MethodFields
-            method={form.method}
-            values={creds}
-            onChange={(k, v) => setCreds((c) => ({ ...c, [k]: v }))}
-            keepHint={live && !!existing}
-          />
+          </Row>
+          <Row label="User role" htmlFor="profile-role">
+            <Input id="profile-role" value={form.role} onChange={(e) => set("role", e.target.value)} placeholder="Standard user" className={FIELD} />
+          </Row>
+          <Row label="Check page" htmlFor="profile-endpoint">
+            <Input id="profile-endpoint" value={form.endpoint} onChange={(e) => set("endpoint", e.target.value)} placeholder="/account" className={FIELD} />
+          </Row>
+          <Row label="Login method" className="sm:col-span-2">
+            <OptionSelect<AuthMethod>
+              value={form.method}
+              label="Login method"
+              className="h-10! w-full px-3 text-sm"
+              options={METHODS}
+              onChange={(m) => {
+                set("method", m)
+                setCreds({})
+                setChecked(false)
+              }}
+            />
+          </Row>
         </div>
-        <Notice tone="positive" icon={LockIcon} className="mt-5">
-          {live
-            ? "Credentials are sent to your Tango engine, which encrypts them at rest (AES-256-GCM). They are never shown again in this UI."
-            : "Profile metadata saved locally. Connect to the engine for encrypted credential storage and verification."}
-        </Notice>
-        <div className="mt-5 flex items-center gap-3">
+        {/* Every method fills the same two rows, so switching never changes the size of the window. */}
+        <div key={form.method} className={cn("mt-3 grid min-h-34 content-start gap-3", fields.length > 2 && "sm:grid-cols-2")}>
+          {fields.map(([key, label, placeholder, secret, long]) => {
+            const id = `profile-${key}-field`
+            const bad = checked && !keeps && missing(key)
+            const shared = {
+              id,
+              value: creds[key] ?? "",
+              placeholder: keeps && secret ? "Saved. Type to replace it" : placeholder,
+              autoComplete: "off",
+              spellCheck: false,
+              "aria-invalid": bad,
+            }
+            return (
+              <Row key={key} label={label} htmlFor={id} problem={bad && "Required"}>
+                {long ? (
+                  <Textarea
+                    {...shared}
+                    onChange={(e) => setCreds((v) => ({ ...v, [key]: e.target.value }))}
+                    className={cn("h-28 resize-none px-3 py-3 text-sm break-all md:text-sm", creds[key] && "[-webkit-text-security:disc]")}
+                  />
+                ) : (
+                  <Input
+                    {...shared}
+                    type={secret ? "password" : "text"}
+                    onChange={(e) => setCreds((v) => ({ ...v, [key]: e.target.value }))}
+                    className={FIELD}
+                  />
+                )}
+              </Row>
+            )
+          })}
+        </div>
+        <div className="mt-4 flex items-center gap-3">
           <Switch id="profile-autouse" checked={form.autoUse} onCheckedChange={(v) => set("autoUse", v)} />
-          <Label htmlFor="profile-autouse" className="text-xs font-normal">
-            Allow automatic use in explicitly authorised deep scans
+          <Label htmlFor="profile-autouse" className="text-sm font-normal">
+            Use automatically in deep scans
           </Label>
         </div>
       </Frame>
@@ -181,40 +224,23 @@ export function AuthEdit({ profileId }: { profileId?: string }) {
 }
 
 export function AuthTest({ profileId }: { profileId: string }) {
-  const { live, data, closeModal } = useSurface()
-  const p = data.profiles.find((x) => x.id === profileId)
-  const status = p?.status ?? "Inconclusive"
-  const verified = status === "Verified"
+  const { data, closeModal } = useSurface()
+  const profile = data.profiles.find((p) => p.id === profileId)
+  const good = profile?.status === "Verified"
 
   return (
-    <Frame
-      title="Authentication validation"
-      subtitle={`Checking access profile ${p?.name ?? ""}`}
-      footer={<Button onClick={closeModal}>Close</Button>}
-    >
+    <Frame title="Login check" subtitle={profile?.name ?? ""} footer={<Button onClick={closeModal}>Close</Button>}>
       <div className="flex items-center gap-3">
         <IconTile
-          icon={verified ? CircleCheckIcon : TriangleAlertIcon}
-          className={verified ? "size-10" : "size-10 bg-warning/12 text-warning"}
+          icon={good ? CircleCheckIcon : TriangleAlertIcon}
+          className={good ? "size-10 bg-positive/12 text-positive" : "size-10 bg-warning/12 text-warning"}
         />
         <div>
-          <div className="text-sm font-semibold">{status}</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {live
-              ? verified
-                ? "The engine can decrypt and load the stored credentials."
-                : "The engine could not read this profile's credentials. Re-enter them and save."
-              : verified
-                ? "Simulated protected-endpoint check completed (not live verification)."
-                : "Could not verify this profile. Review the session or validation endpoint."}
-          </div>
+          <p className="text-base font-semibold">{good ? "Saved login can be read" : "Saved login cannot be read"}</p>
+          {/* The check reads the saved login; it does not sign in anywhere. */}
+          <p className="mt-0.5 text-sm text-muted-foreground">{good ? "Not tried on the host yet." : "Edit the profile and enter it again."}</p>
         </div>
       </div>
-      <Notice className="mt-5">
-        {live
-          ? "The engine's test checks that the credentials decrypt. It does not log in to the target, so it cannot confirm the session is still valid."
-          : "No engine connected. Connect to a running Tango engine to validate credentials against the target."}
-      </Notice>
     </Frame>
   )
 }

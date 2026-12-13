@@ -1,8 +1,8 @@
 import * as React from "react"
 import { DownloadIcon, FileTextIcon } from "lucide-react"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
+import { HintButton } from "@/components/surface/hint-button"
+import { LoadingLine } from "@/components/shared/page-load"
 import { Markdown } from "@/components/shared/markdown"
 import { EmptyState, Panel } from "@/components/surface/primitives"
 import { fetchArtifacts } from "@/lib/api/artifacts"
@@ -59,7 +59,7 @@ export function EngineReports({ workspace }: { workspace: string }) {
     }
   }, [current, workspace])
 
-  if (reports === null) return <Skeleton className="h-96 w-full" />
+  if (reports === null) return <LoadingLine />
   if (reports.length === 0) {
     return (
       <Panel>
@@ -100,7 +100,7 @@ export function EngineReports({ workspace }: { workspace: string }) {
               <div className="truncate text-sm font-semibold">{current.name}</div>
               {current.description && <div className="truncate text-xs text-muted-foreground">{current.description}</div>}
             </div>
-            <Button
+            <HintButton hint="Save this file"
               variant="outline"
               size="sm"
               onClick={() =>
@@ -108,14 +108,16 @@ export function EngineReports({ workspace }: { workspace: string }) {
               }
             >
               <DownloadIcon /> Download
-            </Button>
+            </HintButton>
           </div>
         )}
         <div className="p-5">
           {missing ? (
             <EmptyState title="Report not stored" description="This file has not been copied into the database yet." />
           ) : content === null ? (
-            <Skeleton className="h-80 w-full" />
+            <div className="h-80">
+              <LoadingLine />
+            </div>
           ) : type === "md" || type === "markdown" ? (
             <Markdown className="max-w-[80ch]">{content}</Markdown>
           ) : type === "html" ? (

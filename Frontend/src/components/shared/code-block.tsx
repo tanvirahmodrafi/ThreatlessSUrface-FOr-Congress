@@ -1,6 +1,6 @@
 import * as React from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { HintButton } from "@/components/surface/hint-button";
 import { cn } from "@/lib/utils";
 
 interface CodeBlockProps {
@@ -54,7 +54,7 @@ export function CodeBlock({
         className
       )}
     >
-      <Button
+      <HintButton hint={copied ? "Copied" : "Copy"}
         type="button"
         variant="ghost"
         size="icon-xs"
@@ -67,7 +67,7 @@ export function CodeBlock({
         ) : (
           <CopyIcon className="size-3.5" />
         )}
-      </Button>
+      </HintButton>
       <pre
         className={cn(
           "overflow-auto p-3 pr-10 font-mono text-xs leading-relaxed text-body",

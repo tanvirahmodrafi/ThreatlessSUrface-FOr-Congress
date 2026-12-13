@@ -3,7 +3,8 @@
 
 import { toast } from "sonner"
 import { createReport } from "./api/product"
-import { download, findingsCsv, reportHtml } from "./helpers"
+import { download, findingsCsv } from "./helpers"
+import { reportHtml } from "./report-document"
 import type { ReportType, SurfaceData } from "./types"
 
 export function exportFindingsCsv(data: SurfaceData) {
@@ -24,6 +25,6 @@ export async function exportReport(data: SurfaceData, type: ReportType, target: 
   } catch {
     // Server record is optional; the download proceeds regardless.
   }
-  download(reportHtml(data, type, target), `Threatless_Surface_${type}_report.html`, "text/html;charset=utf-8")
+  download(await reportHtml(data, type, target), `Threatless_Surface_${type}_report.html`, "text/html;charset=utf-8")
   toast.success("Report downloaded")
 }

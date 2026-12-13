@@ -4,13 +4,14 @@ const PAGE_LABELS: [string, string][] = [
   ["/", "Overview"],
   ["/attack-surface", "Attack surface"],
   ["/assets/workspaces/:id", "Workspace"],
-  ["/assets/:id", "Asset intelligence"],
+  ["/assets/:id", "Host"],
   ["/findings", "Findings"],
   ["/findings/:id", "Finding investigation"],
   ["/assessments", "Assessments"],
   ["/remediation", "Remediation"],
   ["/reports", "Reports"],
-  ["/authentication", "Authentication"],
+  ["/reports/:id", "Report"],
+  ["/authentication", "Auth profiles"],
   ["/settings", "Settings"],
   ["/engine", "Engine statistics"],
   ["/scans", "Scans"],
@@ -26,11 +27,15 @@ const PAGE_LABELS: [string, string][] = [
   ["/utilities", "Utility functions"],
   ["/llm", "LLM playground"],
   ["/registry", "Binary registry"],
+  ["/admin/users", "Users"],
+  ["/admin/api-keys", "API keys"],
+  ["/admin/audit-log", "Audit log"],
+  ["/admin/plan", "Plan"],
   ["/admin/docs", "Docs page"],
 ]
 
 /** The human label for the current route, used by the breadcrumb and document title. */
 export function usePageLabel() {
   const { pathname } = useLocation()
-  return PAGE_LABELS.find(([pattern]) => matchPath(pattern, pathname))?.[1] ?? "Overview"
+  return PAGE_LABELS.find(([pattern]) => matchPath(pattern, pathname))?.[1] ?? "Page not found"
 }

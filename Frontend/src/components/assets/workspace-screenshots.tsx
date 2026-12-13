@@ -1,21 +1,20 @@
 import * as React from "react";
 import { DownloadIcon, ExternalLinkIcon, ImageIcon, SearchIcon } from "lucide-react";
 import { toast } from "sonner";
+import { HintButton } from "@/components/surface/hint-button";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingLine } from "@/components/shared/page-load";
+import { useKept } from "@/hooks/use-kept";
 import { WorkspaceImage } from "@/components/assets/workspace-image";
 import {
   downloadWorkspaceFile,
   listWorkspaceScreenshots,
   type WorkspaceScreenshot,
 } from "@/lib/api/workspace-files";
-
-const PAGE = 60;
 
 function statusVariant(code: number): "default" | "secondary" | "destructive" | "outline" {
   if (code >= 500) return "destructive";
@@ -28,7 +27,7 @@ function statusVariant(code: number): "default" | "secondary" | "destructive" | 
  * Gallery of the page screenshots the scan captured (screenshots/ in the CLI
  * output). With `host`, shows only that host's captures and no search box.
  */
-export function WorkspaceScreenshots({ workspace, host }: { workspace: string; host?: string }) {
+export function WorkspaceScreenshots({ workspace, host, pageSize = 60 }: { workspace: string; host?: string; pageSize?: number }) {
   const [items, setItems] = React.useState<WorkspaceScreenshot[]>([]);
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(true);
@@ -37,6 +36,8 @@ export function WorkspaceScreenshots({ workspace, host }: { workspace: string; h
   const [query, setQuery] = React.useState("");
   const [search, setSearch] = React.useState("");
   const [open, setOpen] = React.useState<WorkspaceScreenshot | null>(null);
+
+  const shown = useKept(open);
 
   // Debounce the search box
   React.useEffect(() => {
@@ -49,7 +50,7 @@ export function WorkspaceScreenshots({ workspace, host }: { workspace: string; h
     let cancelled = false;
     setLoading(true);
     setError(null);
-    listWorkspaceScreenshots(workspace, { offset: 0, limit: PAGE, search, host })
+    listWorkspaceScreenshots(workspace, { offset: 0, limit: pageSize, search, host })
       .then((r) => {
         if (cancelled) return;
         setItems(r.data);
@@ -60,12 +61,12 @@ export function WorkspaceScreenshots({ workspace, host }: { workspace: string; h
     return () => {
       cancelled = true;
     };
-  }, [workspace, search, host]);
+  }, [workspace, search, host, pageSize]);
 
   const loadMore = async () => {
     setLoadingMore(true);
     try {
-      const r = await listWorkspaceScreenshots(workspace, { offset: items.length, limit: PAGE, search, host });
+      const r = await listWorkspaceScreenshots(workspace, { offset: items.length, limit: pageSize, search, host });
       setItems((prev) => [...prev, ...r.data]);
       setTotal(r.total);
     } catch {
@@ -101,11 +102,7 @@ export function WorkspaceScreenshots({ workspace, host }: { workspace: string; h
       {error ? (
         <ErrorState message={error} />
       ) : loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="aspect-video w-full" />
-          ))}
-        </div>
+        <LoadingLine />
       ) : items.length === 0 ? (
         <EmptyState
           icon={ImageIcon}
@@ -114,7 +111,7 @@ export function WorkspaceScreenshots({ workspace, host }: { workspace: string; h
         />
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid gap-4 motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             {items.map((s) => (
               <button
                 key={s.path}
@@ -139,46 +136,46 @@ export function WorkspaceScreenshots({ workspace, host }: { workspace: string; h
           </div>
           {items.length < total && (
             <div className="flex justify-center">
-              <Button variant="outline" onClick={loadMore} disabled={loadingMore}>
+              <HintButton hint="Show more screenshots" variant="outline" onClick={loadMore} disabled={loadingMore}>
                 {loadingMore ? "Loading…" : `Load more (${total - items.length} left)`}
-              </Button>
+              </HintButton>
             </div>
           )}
         </>
       )}
 
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="max-w-5xl sm:max-w-5xl">
-          {open && (
+        <DialogContent className="sm:max-w-5xl">
+          {shown && (
             <>
               <DialogHeader>
-                <DialogTitle className="truncate font-mono text-sm">{label(open)}</DialogTitle>
-                <DialogDescription className="truncate">{open.title || open.path}</DialogDescription>
+                <DialogTitle className="truncate font-mono text-sm">{label(shown)}</DialogTitle>
+                <DialogDescription className="truncate">{shown.title || shown.path}</DialogDescription>
               </DialogHeader>
               <WorkspaceImage
                 workspace={workspace}
-                path={open.path}
-                alt={label(open)}
+                path={shown.path}
+                alt={label(shown)}
                 eager
                 fit="contain"
                 className="max-h-[70vh] min-h-64 w-full rounded-md border"
               />
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {open.url && (
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={open.url} target="_blank" rel="noreferrer noopener">
+                {shown.url && (
+                  <HintButton hint="Open the live page in a new tab" variant="outline" size="sm" asChild>
+                    <a href={shown.url} target="_blank" rel="noreferrer noopener">
                       <ExternalLinkIcon className="mr-2 size-4" /> Open page
                     </a>
-                  </Button>
+                  </HintButton>
                 )}
-                <Button
+                <HintButton hint="Save this picture"
                   size="sm"
                   onClick={() =>
-                    downloadWorkspaceFile(workspace, open.path).catch(() => toast.error("Download failed"))
+                    downloadWorkspaceFile(workspace, shown.path).catch(() => toast.error("Download failed"))
                   }
                 >
                   <DownloadIcon className="mr-2 size-4" /> Download
-                </Button>
+                </HintButton>
               </div>
             </>
           )}

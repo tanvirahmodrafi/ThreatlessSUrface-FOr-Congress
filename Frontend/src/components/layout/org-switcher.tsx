@@ -1,7 +1,6 @@
 import { Link } from "react-router";
+import { HintButton } from "@/components/surface/hint-button";
 import { useOrg } from "@/providers/org-provider";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,7 +9,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { BuildingIcon, CheckIcon, GlobeIcon, SettingsIcon } from "lucide-react";
 
 /**
@@ -34,38 +32,28 @@ export function OrgSwitcher({ className }: { className?: string }) {
 
   return (
     <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Select org scope"
-              className={`h-8 gap-2 ${className ?? ""}`}
-            >
-              {activeOrg ? (
-                <BuildingIcon className="size-3.5 text-primary" />
-              ) : (
-                <GlobeIcon className="size-3.5 text-muted-foreground" />
-              )}
-              <span className="max-w-[10rem] truncate text-xs">{label}</span>
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent>
-          {activeOrg
-            ? `Scoped to ${activeOrg.name} — assets, findings and scans span its workspaces`
-            : "Showing data from every org"}
-        </TooltipContent>
-      </Tooltip>
+      <DropdownMenuTrigger asChild>
+        <HintButton hint={activeOrg ? `Only showing ${activeOrg.name}` : "Pick one organization"}
+          variant="outline"
+          size="sm"
+          aria-label="Select org scope"
+          className={`h-8 gap-2 ${className ?? ""}`}
+        >
+          {activeOrg ? (
+            <BuildingIcon className="size-3.5 text-primary" />
+          ) : (
+            <GlobeIcon className="size-3.5 text-muted-foreground" />
+          )}
+          <span className="max-w-[10rem] truncate text-xs">{label}</span>
+        </HintButton>
+      </DropdownMenuTrigger>
 
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel>Org scope</DropdownMenuLabel>
-        <DropdownMenuSeparator />
+      <DropdownMenuContent align="end" sideOffset={10} className="w-72">
+        <DropdownMenuLabel className="pt-2 pb-2 text-[15px] font-semibold tracking-tight text-foreground">Org scope</DropdownMenuLabel>
 
-        <DropdownMenuItem onSelect={() => selectOrg(null)} className="gap-2">
+        <DropdownMenuItem onSelect={() => selectOrg(null)}>
           <GlobeIcon className="size-4 text-muted-foreground" />
-          <span className="flex-1">All orgs</span>
+          <span className={activeOrg ? "flex-1" : "flex-1 font-medium"}>All orgs</span>
           {!activeOrg && <CheckIcon className="size-4 text-primary" />}
         </DropdownMenuItem>
 
@@ -75,14 +63,11 @@ export function OrgSwitcher({ className }: { className?: string }) {
           <DropdownMenuItem
             key={org.uuid}
             onSelect={() => selectOrg({ uuid: org.uuid, name: org.name })}
-            className="gap-2"
           >
             <BuildingIcon className="size-4 text-muted-foreground" />
-            <span className="flex-1 truncate">{org.name}</span>
+            <span className={activeOrg?.uuid === org.uuid ? "flex-1 truncate font-medium" : "flex-1 truncate"}>{org.name}</span>
             {org.stats && (
-              <Badge variant="secondary" className="px-1.5 text-[10px]">
-                {org.stats.total_workspaces}
-              </Badge>
+              <span className="text-xs text-quiet tabular-nums">{org.stats.total_workspaces}</span>
             )}
             {activeOrg?.uuid === org.uuid && <CheckIcon className="size-4 text-primary" />}
           </DropdownMenuItem>
@@ -90,7 +75,7 @@ export function OrgSwitcher({ className }: { className?: string }) {
 
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link to="/inventory/orgs" className="gap-2">
+          <Link to="/inventory/orgs">
             <SettingsIcon className="size-4 text-muted-foreground" />
             <span>Manage orgs</span>
           </Link>

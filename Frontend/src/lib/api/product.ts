@@ -48,6 +48,8 @@ export interface PlanConfig {
   max_subdomains: number
   max_deep_scans_per_month: number
   deep_scans_used: number
+  /** Missing until the plan has been saved once. */
+  current_period_start?: string
   max_users: number
   max_api_keys: number
 }

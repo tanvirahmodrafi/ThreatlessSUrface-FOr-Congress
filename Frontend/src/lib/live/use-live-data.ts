@@ -16,6 +16,7 @@ import { toSurfaceData, type EngineSnapshot } from "./map"
 
 const ACTIVE_POLL_MS = 10_000
 const IDLE_POLL_MS = 60_000
+const RETRY_MS = 10_000
 
 const ACTIVE_STATUSES = new Set(["pending", "running", "queued", "paused", "awaiting_input"])
 
@@ -58,6 +59,7 @@ export function useLiveData(enabled: boolean) {
   const queued = React.useRef<Promise<void> | null>(null)
   const snapRef = React.useRef(snap)
   const lastFingerprintRef = React.useRef("")
+  const failedRef = React.useRef(false)
 
   React.useEffect(() => {
     snapRef.current = snap
@@ -69,10 +71,14 @@ export function useLiveData(enabled: boolean) {
         .then((s) => {
           setSnap(s)
           snapRef.current = s
+          failedRef.current = false
           lastFingerprintRef.current = runFingerprint(s.runs)
           setSync({ loading: false, error: null, updatedAt: new Date() })
         })
-        .catch((e) => setSync((prev) => ({ ...prev, loading: false, error: engineError(e, "Could not reach the Tango engine") }))),
+        .catch((e) => {
+          failedRef.current = true
+          setSync((prev) => ({ ...prev, loading: false, error: engineError(e, "Could not reach the Tango engine") }))
+        }),
     [],
   )
 
@@ -103,13 +109,14 @@ export function useLiveData(enabled: boolean) {
       const cur = snapRef.current
       const hasActive = cur?.runs.some((r) => ACTIVE_STATUSES.has(r.status)) ||
         cur?.scans.some((s) => s.status === "running" || s.status === "pending")
-      const ms = hasActive ? ACTIVE_POLL_MS : IDLE_POLL_MS
+      const ms = failedRef.current ? RETRY_MS : hasActive ? ACTIVE_POLL_MS : IDLE_POLL_MS
       timer = setTimeout(async () => {
         if (document.visibilityState !== "visible") {
           schedule()
           return
         }
-        if (hasActive) {
+        // After a failure only a full load will do.
+        if (hasActive && !failedRef.current) {
           // Fast path: fetch only runs (1 API call) and promote to a full
           // refresh when a run changes state (completes, fails, etc.).
           try {
@@ -135,7 +142,10 @@ export function useLiveData(enabled: boolean) {
     }
     schedule()
 
-    const onOrg = () => void refresh()
+    const onOrg = () => {
+      setSync((prev) => ({ ...prev, loading: true }))
+      void refresh()
+    }
     window.addEventListener(ORG_CHANGED_EVENT, onOrg)
     return () => {
       clearTimeout(timer)
