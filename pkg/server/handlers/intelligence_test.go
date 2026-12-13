@@ -51,7 +51,7 @@ func TestIntelAccessAndReplay(t *testing.T) {
 		}
 		resp, e := app.Test(req)
 		require.NoError(t, e)
-		defer resp.Body.Close()
+		require.NoError(t, resp.Body.Close())
 		return resp.StatusCode
 	}
 	for _, auth := range []string{"", key, product.RoleViewer, product.RoleAdmin} {
