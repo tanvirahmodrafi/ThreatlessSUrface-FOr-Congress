@@ -1,19 +1,20 @@
 import * as React from "react"
-import { Outlet, useLocation } from "react-router"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Link, Navigate, Outlet, useLocation } from "react-router"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { usePageLabel } from "@/hooks/use-page-label"
+import { LoadingLine, PageEnter } from "@/components/shared/page-load"
 import { ModalHost } from "@/components/modals/modal-host"
-import { Notice } from "@/components/surface/primitives"
-import { Button } from "@/components/ui/button"
-import { isSurfaceRoute } from "@/lib/routes"
+import { isSurfaceRoute, ROUTES } from "@/lib/routes"
 import { SurfaceProvider, useSurface } from "@/lib/store"
 import { useAuth } from "@/providers/auth-provider"
-import { OrgProvider } from "@/providers/org-provider"
+import { OrgProvider, useOrg } from "@/providers/org-provider"
+import { AlertsProvider } from "@/providers/alerts-provider"
+import { ThemeToggle } from "./theme-toggle"
+import { Wordmark } from "./wordmark"
 import { AppSidebar } from "./app-sidebar"
+import { ConnectionPill, NoConnection } from "./connection"
 import { SearchDialog } from "./search-dialog"
 import { Topbar } from "./topbar"
-import { AlertsProvider } from "@/providers/alerts-provider"
 
 const SIDEBAR_OPEN_KEY = "tango_sidebar_open"
 const SIDEBAR_COLLAPSED_DEFAULT_KEY = "tango_sidebar_collapsed_by_default"
@@ -28,55 +29,33 @@ function initialSidebarOpen() {
   }
 }
 
+// These read the active org themselves and keep what is on screen while the new data arrives.
+const ORG_AWARE = ["/inventory", "/admin", "/settings"]
+
 /** Surface pages in live mode: hold the page until the first engine load, and surface errors. */
 function SurfaceContent() {
   const { live, sync, refresh } = useSurface()
-  if (!live) return <Outlet />
-  if (sync.loading && !sync.updatedAt) {
-    return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-8 w-72" />
-        <Skeleton className="h-40 w-full" />
-        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-24" />
-          ))}
-        </div>
-      </div>
-    )
-  }
+  if (live && sync.loading && !sync.updatedAt) return <LoadingLine />
+  if (live && sync.error && !sync.updatedAt) return <NoConnection error={sync.error} onRetry={refresh} />
   return (
-    <>
-      {sync.error && (
-        <Notice tone="warning" className="mb-5">
-          <span className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              Could not load data from the Tango engine: {sync.error}
-              {sync.updatedAt ? ` Showing data from ${sync.updatedAt.toLocaleTimeString()}.` : ""}
-            </span>
-            <Button size="sm" variant="outline" onClick={() => void refresh()}>
-              Retry
-            </Button>
-          </span>
-        </Notice>
-      )}
+    <PageEnter>
+      {/* Switching org: the old data stays put until the new data is in. */}
+      {live && sync.loading && <LoadingLine />}
+      {live && sync.error && sync.updatedAt && <ConnectionPill error={sync.error} since={sync.updatedAt} onRetry={refresh} />}
       <Outlet />
-    </>
+    </PageEnter>
   )
 }
 
-function SurfaceFooter() {
-  const { live, sync } = useSurface()
+/** The page itself. Remounted on an org switch only where the page would not refetch by itself. */
+function PageContent({ pathname }: { pathname: string }) {
+  const { activeOrg } = useOrg()
+  if (isSurfaceRoute(pathname)) return <SurfaceContent />
+  const follows = ORG_AWARE.some((p) => pathname.startsWith(p))
   return (
-    <footer className="mt-10 flex flex-wrap justify-between gap-3 border-t pt-6 text-[11px] text-quiet">
-      <span>
-        {live
-          ? sync.updatedAt
-            ? `Engine data refreshed ${sync.updatedAt.toLocaleTimeString()}`
-            : "Loading engine data"
-          : "No engine connected"}
-      </span>
-    </footer>
+    <PageEnter>
+      <Outlet key={follows ? "" : (activeOrg?.uuid ?? "")} />
+    </PageEnter>
   )
 }
 
@@ -110,55 +89,56 @@ export function AppLayout() {
     window.scrollTo(0, 0)
   }, [pathname])
 
-  if (isLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <Skeleton className="size-12 rounded-full" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      </div>
-    )
-  }
+  if (isLoading) return <LoadingLine />
 
   // AuthProvider redirects to /login; render nothing until it does.
   if (!isAuthenticated) return null
 
   if (document.querySelector('meta[name="tango-local-reader"]')) {
+    if (pathname !== ROUTES.alerts && !pathname.startsWith(ROUTES.alerts + "/")) {
+      return <Navigate to={ROUTES.alerts} replace />
+    }
     return (
-      <AlertsProvider>
-        <main className="mx-auto w-full max-w-6xl px-4 pt-8 pb-16 md:px-8">
-          <div className="mb-8 flex items-center justify-between border-b pb-4 text-sm">
-            <a className="font-semibold tracking-tight" href="/alerts">Threatless Surface</a>
-            <span className="text-xs text-muted-foreground">Local CVE dashboard</span>
-          </div>
-          <Outlet />
-        </main>
+      <AlertsProvider local>
+        <div className="mx-auto max-w-6xl px-4 pb-16 md:px-8">
+          <header className="mb-8 flex h-16 items-center justify-between border-b">
+            <Link to={ROUTES.alerts}><Wordmark className="w-36" /></Link>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-muted-foreground">Local reader</span>
+              <ThemeToggle />
+            </div>
+          </header>
+          <main>
+            <React.Suspense key={pathname} fallback={<LoadingLine />}>
+              <PageEnter><Outlet /></PageEnter>
+            </React.Suspense>
+          </main>
+        </div>
       </AlertsProvider>
     )
   }
 
-  const surface = isSurfaceRoute(pathname)
-
   return (
-    <OrgProvider>
-      {/* Inside the auth gate, so live mode never calls the engine before sign-in. */}
-      <SurfaceProvider>
-        <AlertsProvider>
+    <AlertsProvider>
+      <OrgProvider>
+        {/* Inside the auth gate, so live mode never calls the engine before sign-in. */}
+        <SurfaceProvider>
           <SidebarProvider open={sidebarOpen} onOpenChange={handleSidebarOpenChange}>
             <AppSidebar />
             <SidebarInset className="min-w-0">
               <Topbar />
               <main className="mx-auto w-full max-w-[1480px] min-w-0 px-4 pt-8 pb-16 md:px-8">
-                {surface ? <SurfaceContent /> : <Outlet />}
-                {surface && <SurfaceFooter />}
+                {/* Keyed by path, so each page mounts fresh; the sidebar and top bar stay put. */}
+                <React.Suspense key={pathname} fallback={<LoadingLine />}>
+                  <PageContent pathname={pathname} />
+                </React.Suspense>
               </main>
             </SidebarInset>
             <SearchDialog />
             <ModalHost />
           </SidebarProvider>
-        </AlertsProvider>
-      </SurfaceProvider>
-    </OrgProvider>
+        </SurfaceProvider>
+      </OrgProvider>
+    </AlertsProvider>
   )
 }

@@ -1,323 +1,262 @@
 import * as React from "react"
-import {
-  listAPIKeys,
-  createAPIKey,
-  revokeAPIKey,
-  type ProductAPIKey,
-} from "@/lib/api/product"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Badge } from "@/components/ui/badge"
-import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card"
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableHead,
-  TableRow,
-  TableCell,
-} from "@/components/ui/table"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
-  KeyRoundIcon,
-  PlusIcon,
-  RefreshCcwIcon,
-  Trash2Icon,
-  CopyIcon,
-  CheckIcon,
-} from "lucide-react"
+import { CheckIcon, CopyIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
+import { Field } from "@/components/modals/frame"
+import { ConfirmDialog } from "@/components/shared/confirm-dialog"
+import { OptionSelect } from "@/components/surface/option-select"
+import { PageHeader, Pill, StatusDot } from "@/components/surface/primitives"
+import { RecordTable, Stacked, type Column } from "@/components/surface/record-table"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { useLoad, usePage, usePageSize } from "@/hooks/use-load"
+import { createAPIKey, listAPIKeys, revokeAPIKey, type ProductAPIKey } from "@/lib/api/product"
+import { errorText, timeAgo } from "@/lib/utils"
 
 const PERMISSIONS = ["read", "scan", "full"] as const
+type Permission = (typeof PERMISSIONS)[number]
 
-function formatDate(d: string | null) {
-  if (!d) return "Never"
-  return new Date(d).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  })
+type KeyState = "active" | "expired" | "revoked"
+
+function keyState(k: ProductAPIKey): KeyState {
+  if (k.is_revoked) return "revoked"
+  return k.expires_at && new Date(k.expires_at) < new Date() ? "expired" : "active"
 }
 
-export default function APIKeysPage() {
-  const [keys, setKeys] = React.useState<ProductAPIKey[]>([])
-  const [isLoading, setIsLoading] = React.useState(true)
-  const [busy, setBusy] = React.useState(false)
+const STATES = {
+  active: { label: "Active", tone: "positive" },
+  expired: { label: "Expired", tone: "warning" },
+  revoked: { label: "Revoked", tone: "quiet" },
+} as const
 
-  const [createOpen, setCreateOpen] = React.useState(false)
-  const [revokeTarget, setRevokeTarget] = React.useState<ProductAPIKey | null>(null)
-  const [newKeyValue, setNewKeyValue] = React.useState<string | null>(null)
+function expiry(k: ProductAPIKey) {
+  if (!k.expires_at) return "Never expires"
+  const date = new Date(k.expires_at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })
+  return `${new Date(k.expires_at) < new Date() ? "Expired" : "Expires"} ${date}`
+}
+
+function CreateKeyDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <CreateKeyForm onClose={onClose} onCreated={onCreated} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Mounted fresh each time the dialog opens, so an old form or key never shows again. */
+function CreateKeyForm({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const [name, setName] = React.useState("")
+  const [permission, setPermission] = React.useState<Permission>("read")
+  const [days, setDays] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const [secret, setSecret] = React.useState<string | null>(null)
   const [copied, setCopied] = React.useState(false)
 
-  const [formName, setFormName] = React.useState("")
-  const [formPermission, setFormPermission] = React.useState<string>("read")
-  const [formExpiry, setFormExpiry] = React.useState("")
-
-  const load = React.useCallback(async () => {
-    setIsLoading(true)
-    try {
-      const result = await listAPIKeys()
-      setKeys(result)
-    } catch (err) {
-      toast.error("Failed to load API keys", {
-        description: err instanceof Error ? err.message : undefined,
-      })
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
-  React.useEffect(() => {
-    load()
-  }, [load])
-
-  const handleCreate = async () => {
-    if (!formName) return
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault()
     setBusy(true)
     try {
-      const expiryDays = formExpiry ? parseInt(formExpiry, 10) : undefined
       const result = await createAPIKey({
-        name: formName,
-        permission: formPermission,
-        expires_in_days: expiryDays,
+        name: name.trim(),
+        permission,
+        expires_in_days: days ? parseInt(days, 10) : undefined,
       })
-      setNewKeyValue(result.rawKey)
-      toast.success("API key created")
-      setFormName("")
-      setFormPermission("read")
-      setFormExpiry("")
-      load()
+      setSecret(result.rawKey)
+      onCreated()
     } catch (err) {
-      toast.error("Failed to create API key", {
-        description: err instanceof Error ? err.message : undefined,
-      })
+      toast.error("Could not create the key", { description: errorText(err) })
     } finally {
       setBusy(false)
     }
   }
 
-  const handleRevoke = async () => {
-    if (!revokeTarget) return
-    setBusy(true)
+  const copy = async () => {
+    if (!secret) return
     try {
-      await revokeAPIKey(revokeTarget.uuid)
-      toast.success("API key revoked")
-      setRevokeTarget(null)
-      load()
-    } catch (err) {
-      toast.error("Failed to revoke API key", {
-        description: err instanceof Error ? err.message : undefined,
-      })
-    } finally {
-      setBusy(false)
+      await navigator.clipboard.writeText(secret)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      toast.error("Failed to copy. Select the key and copy it by hand.")
     }
   }
 
-  const copyKey = async () => {
-    if (!newKeyValue) return
-    await navigator.clipboard.writeText(newKeyValue)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+  if (secret) {
+    return (
+      <>
+        <DialogHeader>
+          <DialogTitle>Copy your key</DialogTitle>
+          <DialogDescription>It will not be shown again.</DialogDescription>
+        </DialogHeader>
+        <div className="flex items-center gap-2 rounded-lg bg-muted py-2 pr-2 pl-3">
+          <code className="min-w-0 flex-1 font-mono text-xs break-all">{secret}</code>
+          <Button variant="ghost" size="icon-sm" aria-label="Copy key" title="Copy" onClick={copy}>
+            {copied ? <CheckIcon className="text-positive" /> : <CopyIcon />}
+          </Button>
+        </div>
+        <DialogFooter>
+          <Button onClick={onClose}>Done</Button>
+        </DialogFooter>
+      </>
+    )
   }
 
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <KeyRoundIcon className="size-5 text-brand" />
-              <div>
-                <CardTitle>API Keys</CardTitle>
-                <CardDescription>
-                  {keys.length} key{keys.length !== 1 ? "s" : ""} issued
-                </CardDescription>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={load} disabled={isLoading}>
-                <RefreshCcwIcon className="size-3.5" />
-              </Button>
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <PlusIcon className="size-3.5 mr-1" />
-                Create key
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {isLoading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Prefix</TableHead>
-                  <TableHead>Permission</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Expires</TableHead>
-                  <TableHead>Last used</TableHead>
-                  <TableHead className="w-10" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {keys.map((k) => (
-                  <TableRow key={k.uuid}>
-                    <TableCell className="font-medium">{k.name}</TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {k.key_prefix}...
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{k.permission}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={k.is_revoked ? "destructive" : "outline"}>
-                        {k.is_revoked ? "revoked" : "active"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {formatDate(k.expires_at)}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">
-                      {formatDate(k.last_used_at)}
-                    </TableCell>
-                    <TableCell>
-                      {!k.is_revoked && (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8 text-destructive hover:text-destructive"
-                          onClick={() => setRevokeTarget(k)}
-                        >
-                          <Trash2Icon className="size-4" />
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {keys.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
-                      No API keys found
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+    <form onSubmit={create} className="grid gap-5">
+      <DialogHeader>
+        <DialogTitle>Create API key</DialogTitle>
+        <DialogDescription>Lets scripts and tools use the API.</DialogDescription>
+      </DialogHeader>
+      <div className="space-y-4">
+        <Field label="Name" htmlFor="key-name">
+          <Input id="key-name" placeholder="CI pipeline" value={name} onChange={(e) => setName(e.target.value)} />
+        </Field>
+        <Field label="Permission">
+          <OptionSelect<Permission> label="Permission" value={permission} options={PERMISSIONS} onChange={setPermission} />
+        </Field>
+        <Field label="Expires after (days, optional)" htmlFor="key-expiry">
+          <Input
+            id="key-expiry"
+            type="number"
+            min={1}
+            step={1}
+            placeholder="Never expires"
+            value={days}
+            onChange={(e) => setDays(e.target.value)}
+          />
+        </Field>
+      </div>
+      <DialogFooter>
+        <Button type="button" variant="ghost" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy || !name.trim()}>
+          {busy ? "Creating..." : "Create key"}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
 
-      {/* Create dialog */}
-      <Dialog open={createOpen} onOpenChange={(open) => {
-        setCreateOpen(open)
-        if (!open) setNewKeyValue(null)
-      }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Create API key</DialogTitle>
-            <DialogDescription>
-              {newKeyValue
-                ? "Copy the key now. It will not be shown again."
-                : "Generate a new API key for programmatic access."}
-            </DialogDescription>
-          </DialogHeader>
-          {newKeyValue ? (
-            <div className="space-y-3 py-2">
-              <div className="flex items-center gap-2 rounded-md bg-muted p-3">
-                <code className="flex-1 break-all text-xs">{newKeyValue}</code>
-                <Button variant="ghost" size="icon" className="shrink-0 size-8" onClick={copyKey}>
-                  {copied ? <CheckIcon className="size-4 text-green-500" /> : <CopyIcon className="size-4" />}
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-4 py-2">
-              <div className="space-y-2">
-                <Label htmlFor="key-name">Name</Label>
-                <Input id="key-name" placeholder="CI pipeline" value={formName} onChange={(e) => setFormName(e.target.value)} />
-              </div>
-              <div className="space-y-2">
-                <Label>Permission</Label>
-                <Select value={formPermission} onValueChange={setFormPermission}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {PERMISSIONS.map((p) => (
-                      <SelectItem key={p} value={p}>{p}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="key-expiry">Expiry (days, optional)</Label>
-                <Input
-                  id="key-expiry"
-                  type="number"
-                  min={1}
-                  placeholder="90"
-                  value={formExpiry}
-                  onChange={(e) => setFormExpiry(e.target.value)}
-                />
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            {newKeyValue ? (
-              <Button onClick={() => { setCreateOpen(false); setNewKeyValue(null) }}>Done</Button>
-            ) : (
-              <>
-                <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
-                <Button onClick={handleCreate} disabled={busy || !formName}>Create</Button>
-              </>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+export default function APIKeysPage() {
+  const { data, error, loading, refreshing, reload, refresh } = useLoad(listAPIKeys)
+  const [search, setSearch] = React.useState("")
+  const [state, setState] = React.useState<KeyState | "all">("all")
+  const [pageSize, setPageSize] = usePageSize()
+  const [page, setPage] = usePage(`${state}|${search}`)
+  const [creating, setCreating] = React.useState(false)
+  const [revoking, setRevoking] = React.useState<ProductAPIKey | null>(null)
 
-      {/* Revoke dialog */}
-      <Dialog open={!!revokeTarget} onOpenChange={(open) => { if (!open) setRevokeTarget(null) }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Revoke API key</DialogTitle>
-            <DialogDescription>
-              Revoke <strong>{revokeTarget?.name}</strong> ({revokeTarget?.key_prefix}...)? This cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRevokeTarget(null)}>Cancel</Button>
-            <Button variant="destructive" onClick={handleRevoke} disabled={busy}>Revoke</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+  const query = search.trim().toLowerCase()
+  const rows = data?.filter(
+    (k) => (state === "all" || keyState(k) === state) && `${k.name} ${k.key_prefix}`.toLowerCase().includes(query),
+  )
+
+  const revoke = async (k: ProductAPIKey) => {
+    try {
+      await revokeAPIKey(k.uuid)
+      toast.success(`${k.name} revoked`)
+      reload()
+    } catch (err) {
+      toast.error("Could not revoke the key", { description: errorText(err) })
+    }
+  }
+
+  const columns: Column<ProductAPIKey>[] = [
+    { header: "Key", className: "w-[34%]", cell: (k) => <Stacked main={k.name} sub={`${k.key_prefix}...`} mono /> },
+    {
+      header: "Permission",
+      className: "w-[16%]",
+      cell: (k) => (
+        <Pill tone={k.permission === "full" ? "warning" : "neutral"} className="capitalize">
+          {k.permission}
+        </Pill>
+      ),
+    },
+    {
+      header: "Status",
+      className: "w-[24%]",
+      cell: (k) => {
+        const s = STATES[keyState(k)]
+        return <Stacked main={<StatusDot tone={s.tone}>{s.label}</StatusDot>} sub={k.is_revoked ? undefined : expiry(k)} />
+      },
+    },
+    {
+      header: "Last used",
+      className: "w-[16%] text-muted-foreground",
+      cell: (k) =>
+        k.last_used_at ? <span title={new Date(k.last_used_at).toLocaleString()}>{timeAgo(k.last_used_at)}</span> : "Never",
+    },
+    {
+      header: "",
+      className: "w-[10%] text-right",
+      cell: (k) =>
+        !k.is_revoked && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="hover:bg-destructive/10 hover:text-destructive"
+            aria-label={`Revoke ${k.name}`}
+            title="Revoke"
+            onClick={() => setRevoking(k)}
+          >
+            <Trash2Icon />
+          </Button>
+        ),
+    },
+  ]
+
+  return (
+    <>
+      <PageHeader
+        title="API keys"
+        description="Access for scripts and tools."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <PlusIcon /> Create key
+          </Button>
+        }
+      />
+      <RecordTable
+        rows={rows}
+        columns={columns}
+        rowKey={(k) => k.uuid}
+        noun={["key", "keys"]}
+        loading={loading}
+        refreshing={refreshing}
+        error={error}
+        onRefresh={refresh}
+        search={{ value: search, onChange: setSearch, placeholder: "Search keys" }}
+        filters={
+          <OptionSelect
+            label="Filter by status"
+            className="w-32"
+            value={state}
+            onChange={setState}
+            options={[
+              { value: "all", label: "All statuses" },
+              { value: "active", label: "Active" },
+              { value: "expired", label: "Expired" },
+              { value: "revoked", label: "Revoked" },
+            ]}
+          />
+        }
+        page={page}
+        onPage={setPage}
+        pageSize={pageSize}
+        onPageSize={setPageSize}
+      />
+      <CreateKeyDialog open={creating} onClose={() => setCreating(false)} onCreated={reload} />
+      <ConfirmDialog
+        open={revoking !== null}
+        onOpenChange={(o) => !o && setRevoking(null)}
+        title={`Revoke ${revoking?.name ?? "key"}?`}
+        description="Anything using it stops working. This cannot be undone."
+        confirmLabel="Revoke"
+        onConfirm={() => revoking && void revoke(revoking)}
+      />
+    </>
   )
 }

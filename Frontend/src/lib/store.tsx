@@ -63,7 +63,6 @@ export type SurfaceModal =
   | { type: "scan-new"; mode: "Autopilot" | "Guided" }
   | { type: "scan-progress" }
   | { type: "scan-review" }
-  | { type: "guided-add" }
   | { type: "scan-finish" }
   | { type: "deep-start"; assetId: string }
   | { type: "deep-progress" }
@@ -373,7 +372,7 @@ export function SurfaceProvider({ children }: { children: React.ReactNode }) {
     if (!state.toast) return
     if (state.toast.kind === "success") toast.success(state.toast.message)
     else if (state.toast.kind === "error") toast.error(state.toast.message)
-    else toast(state.toast.message)
+    else toast.info(state.toast.message)
   }, [state.toast])
 
   const scanRunning = state.scan?.running ?? false

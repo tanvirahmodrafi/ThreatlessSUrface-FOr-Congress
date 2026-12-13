@@ -1,12 +1,13 @@
 import * as React from "react";
 import { ChevronRightIcon, DownloadIcon, EyeIcon, FileIcon, FolderIcon, FolderOpenIcon, HomeIcon } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { HintButton } from "@/components/surface/hint-button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
-import { Skeleton } from "@/components/ui/skeleton";
+import { LoadingLine } from "@/components/shared/page-load";
+import { useKept } from "@/hooks/use-kept";
 import { WorkspaceImage } from "@/components/assets/workspace-image";
 import {
   downloadWorkspaceFile,
@@ -25,14 +26,15 @@ function canPreview(e: WorkspaceFileEntry) {
   return IMAGE_EXT.test(e.name) || (e.size <= MAX_PREVIEW_BYTES && (TEXT_EXT.test(e.name) || !e.name.includes(".")));
 }
 
-/** Browses the scan output folder for a workspace, the same tree the CLI writes. */
-export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: string; initialPath?: string }) {
+/** Browses the scan output folder for a workspace, the same tree the CLI writes. `tiles` drops the table for tiles. */
+export function WorkspaceFiles({ workspace, initialPath = "", tiles }: { workspace: string; initialPath?: string; tiles?: boolean }) {
   const [path, setPath] = React.useState(initialPath);
   React.useEffect(() => setPath(initialPath), [initialPath]);
   const [entries, setEntries] = React.useState<WorkspaceFileEntry[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [preview, setPreview] = React.useState<WorkspaceFileEntry | null>(null);
+  const shown = useKept(preview);
   const [text, setText] = React.useState<string | null>(null);
   const [textNote, setTextNote] = React.useState("");
 
@@ -51,9 +53,10 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
 
   // Load text previews
   React.useEffect(() => {
+    if (!preview) return;
     setText(null);
     setTextNote("");
-    if (!preview || IMAGE_EXT.test(preview.name)) return;
+    if (IMAGE_EXT.test(preview.name)) return;
     let cancelled = false;
     fetchWorkspaceFileText(workspace, preview.path)
       .then((t) => {
@@ -77,23 +80,26 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
   const download = (e: WorkspaceFileEntry) =>
     downloadWorkspaceFile(workspace, e.path).catch(() => toast.error("Download failed"));
 
+  const openEntry = (e: WorkspaceFileEntry) => (e.isDir ? setPath(e.path) : canPreview(e) ? setPreview(e) : void download(e));
+  const sizeOf = (e: WorkspaceFileEntry) => (e.isDir ? `${e.files} file${e.files === 1 ? "" : "s"}` : formatBytes(e.size));
+
   return (
     <div className="space-y-3">
       <nav className="flex flex-wrap items-center gap-1 text-sm">
-        <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => setPath("")}>
+        <HintButton hint="Back to the first folder" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setPath("")}>
           <HomeIcon className="mr-1 size-3.5" /> {workspace}
-        </Button>
+        </HintButton>
         {crumbs.map((c, i) => (
           <React.Fragment key={i}>
             <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-            <Button
+            <HintButton hint="Open this folder"
               variant="ghost"
               size="sm"
               className="h-7 px-2 font-mono"
               onClick={() => setPath(crumbs.slice(0, i + 1).join("/"))}
             >
               {c}
-            </Button>
+            </HintButton>
           </React.Fragment>
         ))}
       </nav>
@@ -101,17 +107,30 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
       {error ? (
         <ErrorState title="Could not load files" message={error} />
       ) : loading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-9 w-full" />
-          ))}
-        </div>
+        <LoadingLine />
       ) : entries.length === 0 ? (
         <EmptyState
           icon={FolderOpenIcon}
           title={path ? "Empty folder" : "No output stored"}
           description={path ? "Nothing was written here." : "Files appear here when a run of this workspace finishes."}
         />
+      ) : tiles ? (
+        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {entries.map((e) => (
+            <li key={e.path}>
+              <button
+                type="button"
+                onClick={() => openEntry(e)}
+                title={e.name}
+                className="flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left outline-none hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                {e.isDir ? <FolderIcon className="size-4 shrink-0 text-primary" /> : <FileIcon className="size-4 shrink-0 text-muted-foreground" />}
+                <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{e.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{sizeOf(e)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       ) : (
         <div className="overflow-x-auto rounded-md border">
           <Table>
@@ -128,7 +147,7 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
                 <TableRow
                   key={e.path}
                   className="cursor-pointer"
-                  onClick={() => (e.isDir ? setPath(e.path) : canPreview(e) ? setPreview(e) : download(e))}
+                  onClick={() => openEntry(e)}
                 >
                   <TableCell>
                     <span className="flex items-center gap-2 font-mono text-xs">
@@ -141,7 +160,7 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
                     </span>
                   </TableCell>
                   <TableCell className="text-right text-xs text-muted-foreground">
-                    {e.isDir ? `${e.files} file${e.files === 1 ? "" : "s"}` : formatBytes(e.size)}
+                    {sizeOf(e)}
                   </TableCell>
                   <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                     {e.modified ? formatDateTime(e.modified) : ""}
@@ -150,13 +169,13 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
                     {!e.isDir && (
                       <div className="flex justify-end gap-1" onClick={(ev) => ev.stopPropagation()}>
                         {canPreview(e) && (
-                          <Button variant="ghost" size="icon" className="size-7" title="Preview" onClick={() => setPreview(e)}>
+                          <HintButton hint="Preview" variant="ghost" size="icon" className="size-7" onClick={() => setPreview(e)}>
                             <EyeIcon className="size-4" />
-                          </Button>
+                          </HintButton>
                         )}
-                        <Button variant="ghost" size="icon" className="size-7" title="Download" onClick={() => download(e)}>
+                        <HintButton hint="Download" variant="ghost" size="icon" className="size-7" onClick={() => download(e)}>
                           <DownloadIcon className="size-4" />
-                        </Button>
+                        </HintButton>
                       </div>
                     )}
                   </TableCell>
@@ -168,26 +187,28 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
       )}
 
       <Dialog open={!!preview} onOpenChange={(o) => !o && setPreview(null)}>
-        <DialogContent className="max-w-5xl sm:max-w-5xl">
-          {preview && (
+        <DialogContent className="sm:max-w-5xl">
+          {shown && (
             <>
               <DialogHeader>
-                <DialogTitle className="truncate font-mono text-sm">{preview.name}</DialogTitle>
+                <DialogTitle className="truncate font-mono text-sm">{shown.name}</DialogTitle>
                 <DialogDescription className="truncate font-mono text-xs">
-                  {preview.path} · {formatBytes(preview.size)}
+                  {shown.path} · {formatBytes(shown.size)}
                 </DialogDescription>
               </DialogHeader>
-              {IMAGE_EXT.test(preview.name) ? (
+              {IMAGE_EXT.test(shown.name) ? (
                 <WorkspaceImage
                   workspace={workspace}
-                  path={preview.path}
-                  alt={preview.name}
+                  path={shown.path}
+                  alt={shown.name}
                   eager
                   fit="contain"
                   className="max-h-[70vh] min-h-64 w-full rounded-md border"
                 />
               ) : text === null ? (
-                <Skeleton className="h-64 w-full" />
+                <div className="h-64">
+                  <LoadingLine />
+                </div>
               ) : (
                 <>
                   <pre className="max-h-[65vh] overflow-auto rounded-md border bg-muted/30 p-3 font-mono text-xs leading-relaxed whitespace-pre">
@@ -197,9 +218,9 @@ export function WorkspaceFiles({ workspace, initialPath = "" }: { workspace: str
                 </>
               )}
               <div className="flex justify-end">
-                <Button size="sm" onClick={() => download(preview)}>
+                <HintButton hint="Save this file" size="sm" onClick={() => download(shown)}>
                   <DownloadIcon className="mr-2 size-4" /> Download
-                </Button>
+                </HintButton>
               </div>
             </>
           )}

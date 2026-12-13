@@ -40,8 +40,8 @@ export async function markAlert(item: AlertItem) {
   await http.put(`${BASE}/alerts/${encodeURIComponent(item.id)}/read`, { event_id: item.event_id })
 }
 
-export async function getEmailPreference() {
-  return (await http.get<{ email_on: boolean; mail_enabled: boolean }>(`${BASE}/preferences`)).data
+export async function getEmailPreference(signal?: AbortSignal) {
+  return (await http.get<{ email_on: boolean; mail_enabled: boolean }>(`${BASE}/preferences`, { signal })).data
 }
 
 export async function setEmailPreference(email_on: boolean) {

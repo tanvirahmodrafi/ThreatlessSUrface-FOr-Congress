@@ -31,11 +31,23 @@ func TestLocalDayAndScope(t *testing.T) {
 	require.Equal(t, "CVE-2099-1001", p.Items[0].ID)
 	require.Equal(t, 1, p.Counts["all"])
 	require.Equal(t, 1, p.Unread)
+	p, e = s.Alerts(ctx, a, Filter{Limit: 10, Yesterday: true})
+	require.NoError(t, e)
+	require.Len(t, p.Items, 1)
+	require.Equal(t, "CVE-2099-1000", p.Items[0].ID)
+	require.Equal(t, 1, p.Counts["all"])
 	s.local = false
 	p, e = s.Alerts(ctx, a, Filter{Limit: 10})
 	require.NoError(t, e)
 	require.Len(t, p.Items, 3)
 	require.Empty(t, p.Day)
+	require.Nil(t, p.Counts)
+	allUnread := p.Unread
+	p, e = s.Alerts(ctx, a, Filter{Limit: 1, Summary: true, Status: "REJECTED"})
+	require.NoError(t, e)
+	require.Empty(t, p.Items)
+	require.Equal(t, 3, p.Counts["all"])
+	require.Equal(t, allUnread, p.Unread)
 }
 
 func TestLocalProviders(t *testing.T) {

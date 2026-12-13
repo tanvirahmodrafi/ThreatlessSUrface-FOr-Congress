@@ -1,16 +1,16 @@
 import * as React from "react"
 import { toast } from "sonner"
-import { CalendarRangeIcon, LoaderIcon, PowerIcon, PowerOffIcon, RotateCcwIcon, SaveIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
+import { Panel } from "@/components/surface/primitives"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { updateDocsSettings, type DocsClosedReason, type DocsSettings } from "@/lib/api/docs"
 import { formatWhen } from "@/lib/docs"
+import { cn, errorText } from "@/lib/utils"
 
 type Mode = "always" | "window" | "duration"
 
@@ -59,131 +59,180 @@ function statusSentence(status: DocsStatus) {
   return "Visitors see a \"Not available\" page. Admins can still preview it."
 }
 
+/** One setting: what it is on the left, its control on the right. */
+function SettingRow({
+  label,
+  hint,
+  htmlFor,
+  control,
+  children,
+}: {
+  label: string
+  hint: React.ReactNode
+  htmlFor?: string
+  control: React.ReactNode
+  /** Extra fields, under the row. */
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="px-5 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <div className="min-w-0">
+          <Label htmlFor={htmlFor} className="text-[13px] font-medium">
+            {label}
+          </Label>
+          <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
+        </div>
+        {control}
+      </div>
+      {children}
+    </div>
+  )
+}
+
 export function VisibilityPanel({ status, onChange }: { status: DocsStatus; onChange: (s: DocsStatus) => void }) {
   const s = status.settings
+  const savedMode: Mode = s.start_at || s.end_at ? "window" : "always"
   const [enabled, setEnabled] = React.useState(s.enabled)
   const [showStats, setShowStats] = React.useState(s.show_live_stats)
-  const [mode, setMode] = React.useState<Mode>(s.start_at || s.end_at ? "window" : "always")
+  const [mode, setMode] = React.useState<Mode>(savedMode)
+  // The fields on show. They stay while the area folds away, so it does not empty first.
+  const [fields, setFields] = React.useState<Exclude<Mode, "always">>("window")
   const [start, setStart] = React.useState(toLocalInput(s.start_at))
   const [end, setEnd] = React.useState(toLocalInput(s.end_at))
   const [duration, setDuration] = React.useState("72")
   const [unit, setUnit] = React.useState<"hours" | "days">("hours")
   const [saving, setSaving] = React.useState(false)
 
-  const reset = React.useCallback((next: DocsSettings) => {
+  const pickMode = (next: Mode) => {
+    setMode(next)
+    if (next !== "always") setFields(next)
+    // A duration needs a start, and "from now" is the usual one.
+    if (next === "duration" && !start) setStart(toLocalInput(new Date().toISOString()))
+  }
+
+  const reset = (next: DocsSettings) => {
     setEnabled(next.enabled)
     setShowStats(next.show_live_stats)
     setMode(next.start_at || next.end_at ? "window" : "always")
+    if (next.start_at || next.end_at) setFields("window")
     setStart(toLocalInput(next.start_at))
     setEnd(toLocalInput(next.end_at))
-  }, [])
+  }
 
-  const durationEnd = React.useMemo(() => {
-    const n = Number(duration)
-    if (!start || !Number.isFinite(n) || n <= 0) return null
-    return new Date(new Date(start).getTime() + n * (unit === "days" ? 86_400_000 : 3_600_000)).toISOString()
-  }, [start, duration, unit])
+  const dirty =
+    enabled !== s.enabled ||
+    showStats !== s.show_live_stats ||
+    mode !== savedMode ||
+    (mode === "window" && (start !== toLocalInput(s.start_at) || end !== toLocalInput(s.end_at)))
 
-  const save = async (next: Pick<DocsSettings, "enabled" | "start_at" | "end_at" | "show_live_stats">, done = "Visibility saved") => {
+  const hours = Number(duration) * (unit === "days" ? 24 : 1)
+  const durationEnd = start && hours > 0 ? new Date(new Date(start).getTime() + hours * 3_600_000).toISOString() : null
+
+  // The field shows minutes only, so an untouched time keeps the seconds it was saved with.
+  const toIso = (text: string, saved: string | null) => (text === toLocalInput(saved) ? saved : fromLocalInput(text))
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (saving || !dirty) return
+    let start_at: string | null = null
+    let end_at: string | null = null
+    if (mode === "window") {
+      start_at = toIso(start, s.start_at)
+      end_at = toIso(end, s.end_at)
+    } else if (mode === "duration") {
+      if (!durationEnd) return void toast.error("Set a start time and a positive duration")
+      start_at = fromLocalInput(start)
+      end_at = durationEnd
+    }
+    if (start_at && end_at && new Date(end_at) <= new Date(start_at)) {
+      return void toast.error("The end must be after the start")
+    }
     setSaving(true)
     try {
-      const res = await updateDocsSettings(next)
+      const res = await updateDocsSettings({ enabled, start_at, end_at, show_live_stats: showStats })
       onChange(res)
       reset(res.settings)
-      toast.success(done)
-    } catch (e) {
-      toast.error(String(e instanceof Error ? e.message : e).replace(/^\d+:/, ""))
+      toast.success("Visibility saved")
+    } catch (err) {
+      toast.error("Could not save", { description: errorText(err) })
     } finally {
       setSaving(false)
     }
   }
 
-  const submit = () => {
-    let start_at: string | null = null
-    let end_at: string | null = null
-    if (mode === "window") {
-      start_at = fromLocalInput(start)
-      end_at = fromLocalInput(end)
-    } else if (mode === "duration") {
-      if (!durationEnd) return toast.error("Set a start time and a positive duration")
-      start_at = fromLocalInput(start)
-      end_at = durationEnd
-    }
-    if (start_at && end_at && new Date(end_at) <= new Date(start_at)) {
-      return toast.error("The end of the window must be after its start")
-    }
-    void save({ enabled, start_at, end_at, show_live_stats: showStats })
+  const fillDefaultWindow = () => {
+    const w = defaultDocsWindow()
+    setStart(toLocalInput(w.start_at))
+    setEnd(toLocalInput(w.end_at))
   }
 
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
-
   return (
-    <div className="grid gap-6 xl:grid-cols-[1fr_22rem]">
-      <Card>
-        <CardContent className="space-y-8 p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Label htmlFor="docs-enabled" className="text-sm font-medium">
-                Public visibility
-              </Label>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Off means /docs shows "Not available" to everyone except admins, whatever the schedule says.
-              </p>
-            </div>
-            <Switch id="docs-enabled" checked={enabled} onCheckedChange={setEnabled} />
-          </div>
+    <form onSubmit={(e) => void submit(e)}>
+      <Panel className="divide-y">
+        <SettingRow
+          label="Public"
+          htmlFor="docs-enabled"
+          hint={statusSentence(status)}
+          control={<Switch id="docs-enabled" checked={enabled} onCheckedChange={setEnabled} />}
+        />
 
-          <div className="space-y-3">
-            <Label className="text-sm font-medium">Schedule</Label>
-            <RadioGroup value={mode} onValueChange={(v) => setMode(v as Mode)} className="grid gap-2 sm:grid-cols-3">
-              {(
-                [
-                  ["always", "Always", "While visibility is on"],
-                  ["window", "Date window", "Between a start and an end"],
-                  ["duration", "Duration", "For a set time from a start"],
-                ] as const
-              ).map(([value, label, hint]) => (
-                <Label
-                  key={value}
-                  htmlFor={`mode-${value}`}
-                  className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5"
-                >
-                  <RadioGroupItem id={`mode-${value}`} value={value} className="mt-0.5" />
-                  <span>
-                    <span className="block text-sm font-medium">{label}</span>
-                    <span className="block text-xs font-normal text-muted-foreground">{hint}</span>
-                  </span>
-                </Label>
-              ))}
-            </RadioGroup>
-
-            {mode !== "always" && (
-              <div className="grid gap-4 pt-2 sm:grid-cols-2">
+        <SettingRow
+          label="Schedule"
+          hint={mode === "always" ? "Open for as long as it is public." : `Times are in ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`}
+          control={
+            <Tabs value={mode} onValueChange={(v) => pickMode(v as Mode)}>
+              <TabsList aria-label="Schedule">
+                <TabsTrigger value="always" className="px-3 text-xs">
+                  Always
+                </TabsTrigger>
+                <TabsTrigger value="window" className="px-3 text-xs">
+                  Dates
+                </TabsTrigger>
+                <TabsTrigger value="duration" className="px-3 text-xs">
+                  Duration
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          }
+        >
+          <div
+            inert={mode === "always"}
+            className={cn(
+              "grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+              mode === "always" ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
+            )}
+          >
+            {/* The side padding leaves room for focus rings, which the clipping would cut. */}
+            <div className="-mx-1 min-h-0 overflow-hidden px-1">
+              <div className="grid gap-4 pt-4 pb-1 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="docs-start">Start</Label>
                   <Input id="docs-start" type="datetime-local" value={start} onChange={(e) => setStart(e.target.value)} />
-                  {mode === "window" && <p className="text-xs text-muted-foreground">Empty means open from now.</p>}
+                  {fields === "window" && <p className="text-xs text-quiet">Empty means now.</p>}
                 </div>
-                {mode === "window" ? (
+                {fields === "window" ? (
                   <div className="space-y-1.5">
                     <Label htmlFor="docs-end">End</Label>
                     <Input id="docs-end" type="datetime-local" value={end} onChange={(e) => setEnd(e.target.value)} />
-                    <p className="text-xs text-muted-foreground">Empty means no end.</p>
+                    <div className="flex justify-between gap-3 text-xs text-quiet">
+                      Empty means no end.
+                      <button
+                        type="button"
+                        onClick={fillDefaultWindow}
+                        className="rounded-sm text-primary-fg outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        Use June 10-14
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <Label htmlFor="docs-duration">Duration</Label>
+                    <Label htmlFor="docs-duration">Lasts</Label>
                     <div className="flex gap-2">
-                      <Input
-                        id="docs-duration"
-                        type="number"
-                        min={1}
-                        value={duration}
-                        onChange={(e) => setDuration(e.target.value)}
-                        className="w-28"
-                      />
+                      <Input id="docs-duration" type="number" min={1} value={duration} onChange={(e) => setDuration(e.target.value)} />
                       <Select value={unit} onValueChange={(v) => setUnit(v as "hours" | "days")}>
-                        <SelectTrigger className="w-28">
+                        <SelectTrigger aria-label="Unit" className="w-28 shrink-0">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -192,90 +241,35 @@ export function VisibilityPanel({ status, onChange }: { status: DocsStatus; onCh
                         </SelectContent>
                       </Select>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {durationEnd ? `Ends ${formatWhen(durationEnd)}` : "Set a start to see the end time."}
-                    </p>
+                    <p className="text-xs text-quiet">{durationEnd ? `Ends ${formatWhen(durationEnd)}` : "Set a start and a length."}</p>
                   </div>
                 )}
               </div>
-            )}
-            <p className="text-xs text-muted-foreground">Times are in your timezone ({tz}).</p>
-          </div>
-
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Label htmlFor="docs-stats" className="text-sm font-medium">
-                Show platform counts publicly
-              </Label>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Scans run, assets, findings, users and events, read live from the database. Off by default because they
-                describe your customers' usage. Engine version and API endpoints are always shown.
-              </p>
             </div>
-            <Switch id="docs-stats" checked={showStats} onCheckedChange={setShowStats} />
           </div>
+        </SettingRow>
 
-          <div className="flex justify-end gap-2 border-t pt-6">
-            <Button variant="ghost" onClick={() => reset(s)} disabled={saving}>
+        <SettingRow
+          label="Show platform counts"
+          htmlFor="docs-stats"
+          hint="Scans, assets, findings and users. These describe your customers' usage."
+          control={<Switch id="docs-stats" checked={showStats} onCheckedChange={setShowStats} />}
+        />
+
+        <div className="flex min-h-14 flex-wrap items-center justify-end gap-2 px-5 py-3">
+          <span role="status" className="mr-auto text-xs text-quiet">
+            {dirty ? "Unsaved changes" : s.updated_by_email && `Last changed by ${s.updated_by_email}, ${formatWhen(s.updated_at)}`}
+          </span>
+          {dirty && (
+            <Button type="button" variant="ghost" onClick={() => reset(s)} disabled={saving}>
               Discard
             </Button>
-            <Button onClick={submit} disabled={saving}>
-              {saving ? <LoaderIcon className="animate-spin" /> : <SaveIcon />}
-              Save visibility
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="space-y-4">
-        <Card>
-          <CardContent className="space-y-3 p-5">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Right now</span>
-              <StatusBadge status={status} />
-            </div>
-            <p className="text-sm text-muted-foreground">{statusSentence(status)}</p>
-            {s.updated_by_email && (
-              <p className="text-xs text-muted-foreground">
-                Last changed by {s.updated_by_email}, {formatWhen(s.updated_at)}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="space-y-2 p-5">
-            <span className="text-sm font-medium">Quick actions</span>
-            <Button
-              variant="outline"
-              className="w-full justify-start"
-              disabled={saving}
-              onClick={() => void save({ enabled: true, start_at: null, end_at: null, show_live_stats: s.show_live_stats }, "Docs are public now")}
-            >
-              <PowerIcon /> Make public now, no end
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full justify-start"
-              disabled={saving}
-              onClick={() => void save({ ...s, enabled: false }, "Docs are hidden")}
-            >
-              <PowerOffIcon /> Hide now
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full justify-start"
-              disabled={saving}
-              onClick={() => void save({ ...s, enabled: true, ...defaultDocsWindow() }, "Default window restored")}
-            >
-              <RotateCcwIcon /> Reset to June 10–14 window
-            </Button>
-            <p className="flex items-start gap-1.5 pt-1 text-xs text-muted-foreground">
-              <CalendarRangeIcon className="mt-0.5 size-3 shrink-0" />
-              Default: {formatWhen(defaultDocsWindow().start_at)} to {formatWhen(defaultDocsWindow().end_at)}
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+          )}
+          <Button type="submit" disabled={saving || !dirty}>
+            {saving ? "Saving..." : "Save visibility"}
+          </Button>
+        </div>
+      </Panel>
+    </form>
   )
 }

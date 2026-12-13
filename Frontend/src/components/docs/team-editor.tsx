@@ -1,36 +1,41 @@
 import * as React from "react"
 import { toast } from "sonner"
-import { ArrowDownIcon, ArrowUpIcon, ImageUpIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, GripVerticalIcon, ImageUpIcon, PlusIcon, Trash2Icon, XIcon } from "lucide-react"
+import { SortableItem, SortableList } from "@/components/shared/sortable"
+import { Panel } from "@/components/surface/primitives"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { DocsContent, DocsTeamMember } from "@/lib/api/docs"
 import { resizeTeamPhoto, TEAM_PHOTO_PX } from "@/lib/docs"
+import { cn } from "@/lib/utils"
 import { TeamAvatar } from "./section-blocks"
 
 function newId() {
   return Math.random().toString(36).slice(2, 10)
 }
 
-function MemberCard({
+const MemberRow = React.memo(function MemberRow({
   member,
-  index,
-  count,
-  onChange,
+  first,
+  last,
+  added,
+  onPatch,
   onMove,
   onRemove,
 }: {
   member: DocsTeamMember
-  index: number
-  count: number
-  onChange: (m: DocsTeamMember) => void
-  onMove: (dir: -1 | 1) => void
-  onRemove: () => void
+  first: boolean
+  last: boolean
+  /** Just added: fades in, with the cursor in its name field. */
+  added: boolean
+  onPatch: (id: string, patch: Partial<DocsTeamMember>) => void
+  onMove: (id: string, dir: -1 | 1) => void
+  onRemove: (id: string) => void
 }) {
   const fileRef = React.useRef<HTMLInputElement>(null)
   const [busy, setBusy] = React.useState(false)
-  const set = (patch: Partial<DocsTeamMember>) => onChange({ ...member, ...patch })
+  const set = (patch: Partial<DocsTeamMember>) => onPatch(member.id, patch)
 
   const upload = async (file: File | undefined) => {
     if (!file) return
@@ -46,18 +51,48 @@ function MemberCard({
   }
 
   return (
-    <Card>
-      <CardContent className="flex gap-4 p-4">
-        <div className="w-24 shrink-0 space-y-2">
+    <SortableItem id={member.id}>
+      <div
+        className={cn(
+          "flex items-center gap-4 rounded-xl border bg-card py-3 pr-3 transition-shadow duration-150",
+          "group-data-[dragging]/sortable:shadow-xl group-data-[dragging]/sortable:ring-1 group-data-[dragging]/sortable:ring-primary",
+          added && "motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-300",
+        )}
+      >
+        <span
+          data-drag-handle
+          className="-mr-3 flex w-9 shrink-0 cursor-grab touch-none items-center justify-center self-stretch text-quiet transition-colors hover:text-foreground active:cursor-grabbing"
+        >
+          <GripVerticalIcon className="size-4" aria-hidden />
+        </span>
+        <div className="group/photo relative w-16 shrink-0">
           <button
             type="button"
-            className="block w-full rounded-2xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="relative block w-full overflow-hidden rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             onClick={() => fileRef.current?.click()}
             aria-label={`Upload photo for ${member.name || "member"}`}
+            title="Upload photo"
             disabled={busy}
           >
-            <TeamAvatar member={{ name: member.name || "?", photo: member.photo }} className={busy ? "opacity-50" : ""} />
+            <TeamAvatar
+              member={{ name: member.name || "?", photo: member.photo }}
+              className={cn("rounded-xl [&>div]:text-xl", busy && "opacity-50")}
+            />
+            <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-white opacity-0 transition-opacity duration-150 group-hover/photo:opacity-100 group-has-focus-visible/photo:opacity-100">
+              <ImageUpIcon className="size-4" aria-hidden />
+            </span>
           </button>
+          {member.photo && (
+            <button
+              type="button"
+              onClick={() => set({ photo: "" })}
+              aria-label="Remove photo"
+              title="Remove photo"
+              className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border bg-popover text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <XIcon className="size-3" />
+            </button>
+          )}
           <input
             ref={fileRef}
             type="file"
@@ -65,21 +100,11 @@ function MemberCard({
             className="hidden"
             onChange={(e) => void upload(e.target.files?.[0])}
           />
-          <div className="flex justify-center gap-1">
-            <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => fileRef.current?.click()} aria-label="Upload photo">
-              <ImageUpIcon />
-            </Button>
-            {member.photo && (
-              <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => set({ photo: "" })} aria-label="Remove photo">
-                <XIcon />
-              </Button>
-            )}
-          </div>
         </div>
-        <div className="grid min-w-0 flex-1 gap-3 sm:grid-cols-2">
+        <div className="grid min-w-0 flex-1 gap-3 md:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor={`m-name-${member.id}`}>Full name</Label>
-            <Input id={`m-name-${member.id}`} value={member.name} onChange={(e) => set({ name: e.target.value })} />
+            <Input id={`m-name-${member.id}`} autoFocus={added} value={member.name} onChange={(e) => set({ name: e.target.value })} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor={`m-role-${member.id}`}>Role</Label>
@@ -90,61 +115,128 @@ function MemberCard({
               onChange={(e) => set({ role: e.target.value })}
             />
           </div>
-          <div className="space-y-1.5 sm:col-span-2">
+          <div className="space-y-1.5">
             <Label htmlFor={`m-email-${member.id}`}>Email</Label>
             <Input id={`m-email-${member.id}`} type="email" value={member.email} onChange={(e) => set({ email: e.target.value })} />
           </div>
         </div>
-        <div className="flex shrink-0 flex-col gap-1">
-          <Button type="button" size="icon" variant="ghost" className="size-7" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Move up">
+        <div className="flex shrink-0 flex-col md:flex-row">
+          <Button type="button" size="icon-sm" variant="ghost" disabled={first} onClick={() => onMove(member.id, -1)} aria-label="Move up" title="Move up">
             <ArrowUpIcon />
           </Button>
-          <Button type="button" size="icon" variant="ghost" className="size-7" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="Move down">
+          <Button type="button" size="icon-sm" variant="ghost" disabled={last} onClick={() => onMove(member.id, 1)} aria-label="Move down" title="Move down">
             <ArrowDownIcon />
           </Button>
-          <Button type="button" size="icon" variant="ghost" className="size-7 text-destructive" onClick={onRemove} aria-label="Remove member">
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            className="hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => onRemove(member.id)}
+            aria-label="Remove member"
+            title="Remove"
+          >
             <Trash2Icon />
           </Button>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </SortableItem>
   )
-}
+})
 
-export function TeamEditor({ content, onChange }: { content: DocsContent; onChange: (c: DocsContent) => void }) {
-  const { team } = content
-  const setMembers = (members: DocsTeamMember[]) => onChange({ ...content, team: { ...team, members } })
+export const TeamEditor = React.memo(function TeamEditor({
+  team,
+  update,
+  active,
+}: {
+  team: DocsContent["team"]
+  /** Must be stable. */
+  update: (change: (c: DocsContent) => DocsContent) => void
+  /** Whether this tab is showing. */
+  active: boolean
+}) {
+  const [addedId, setAddedId] = React.useState<string | null>(null)
+  // Coming back to the tab must not replay the last member's entrance.
+  if (!active && addedId) setAddedId(null)
+  const { members } = team
+
+  const setMembers = React.useCallback(
+    (change: (members: DocsTeamMember[]) => DocsTeamMember[]) =>
+      update((c) => ({ ...c, team: { ...c.team, members: change(c.team.members) } })),
+    [update],
+  )
+  const patch = React.useCallback(
+    (id: string, next: Partial<DocsTeamMember>) => setMembers((all) => all.map((m) => (m.id === id ? { ...m, ...next } : m))),
+    [setMembers],
+  )
+  const move = React.useCallback(
+    (id: string, dir: -1 | 1) =>
+      setMembers((all) => {
+        const i = all.findIndex((m) => m.id === id)
+        if (!all[i + dir]) return all
+        const next = [...all]
+        ;[next[i], next[i + dir]] = [next[i + dir], next[i]]
+        return next
+      }),
+    [setMembers],
+  )
+  const remove = React.useCallback((id: string) => setMembers((all) => all.filter((m) => m.id !== id)), [setMembers])
+  const sort = React.useCallback(
+    (ids: string[]) => setMembers((all) => ids.flatMap((id) => all.find((m) => m.id === id) ?? [])),
+    [setMembers],
+  )
+  const add = () => {
+    const id = newId()
+    setAddedId(id)
+    setMembers((all) => [...all, { id, name: "", role: "", email: "" }])
+  }
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardContent className="space-y-1.5 p-4">
+    <div className="space-y-5">
+      <Panel>
+        <div className="space-y-1.5 p-5">
           <Label htmlFor="team-name">Team name (optional)</Label>
-          <Input id="team-name" value={team.name} onChange={(e) => onChange({ ...content, team: { ...team, name: e.target.value } })} />
+          <Input
+            id="team-name"
+            className="max-w-md"
+            value={team.name}
+            onChange={(e) => {
+              const name = e.target.value
+              update((c) => ({ ...c, team: { ...c.team, name } }))
+            }}
+          />
           <p className="text-xs text-muted-foreground">
-            Photos are centre-cropped to a {TEAM_PHOTO_PX}×{TEAM_PHOTO_PX} square on upload, so every card matches. Members without a
-            photo get an initials avatar.
+            Photos are cropped to a {TEAM_PHOTO_PX}×{TEAM_PHOTO_PX} square. Members without one get their initials.
           </p>
-        </CardContent>
-      </Card>
-      {team.members.map((m, i) => (
-        <MemberCard
-          key={m.id}
-          member={m}
-          index={i}
-          count={team.members.length}
-          onChange={(next) => setMembers(team.members.map((x) => (x.id === m.id ? next : x)))}
-          onMove={(dir) => {
-            const next = [...team.members]
-            ;[next[i], next[i + dir]] = [next[i + dir], next[i]]
-            setMembers(next)
+        </div>
+      </Panel>
+      {active && members.length > 0 && (
+        <SortableList
+          label="Team members"
+          ids={members.map((m) => m.id)}
+          onSort={sort}
+          className="space-y-2"
+          renderItem={(id) => {
+            const member = members.find((m) => m.id === id)
+            if (!member) return null
+            return (
+              <MemberRow
+                key={id}
+                member={member}
+                first={members[0].id === id}
+                last={members[members.length - 1].id === id}
+                added={addedId === id}
+                onPatch={patch}
+                onMove={move}
+                onRemove={remove}
+              />
+            )
           }}
-          onRemove={() => setMembers(team.members.filter((x) => x.id !== m.id))}
         />
-      ))}
-      <Button variant="outline" onClick={() => setMembers([...team.members, { id: newId(), name: "", role: "", email: "" }])}>
+      )}
+      <Button variant="outline" onClick={add}>
         <PlusIcon /> Add member
       </Button>
     </div>
   )
-}
+})

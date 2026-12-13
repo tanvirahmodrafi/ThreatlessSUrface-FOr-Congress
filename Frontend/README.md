@@ -16,7 +16,8 @@ and shadcn/ui. It has two halves:
 ```bash
 pnpm install
 pnpm dev         # http://localhost:5173, proxies the API to http://localhost:8002
-pnpm dev:mock    # demo mode, no login, no server needed
+pnpm dev:mock    # http://localhost:3000, dummy data, no login, no server or env needed
+pnpm dev:login   # http://localhost:3001, the same with the sign-in page
 pnpm build       # type-check + production build into dist/
 pnpm lint
 ```
@@ -37,6 +38,17 @@ setup. Sign in with the credentials in `~/tango-core/tango-settings.yaml`.
 The auth token is stored in `localStorage` (`tango_token`) and sent as a Bearer
 header. Org-scoped list requests get `?org=` from the org switcher in the top
 bar.
+
+## Dummy data (`pnpm dev:mock`)
+
+For UI work without a Tango server. A Vite plugin in `mock/` answers every API
+call the UI makes from in-memory dummy data: `mock/data.ts` holds the rows,
+`mock/plugin.ts` the endpoints. Edits last until the dev server restarts, a scan
+started in the UI finishes in about 45 seconds, and an endpoint the mock lacks is
+reported in the terminal. Nothing in `mock/` is included in a build.
+
+The engine pages (Scans, Schedules, Events, ...) are hidden unless the product
+mode is Tango: **Settings → Engine**, or `localStorage.tl_product_mode = "tango"`.
 
 ## Surface pages on live data
 
@@ -82,7 +94,7 @@ picks live or demo data once at start-up.
 | `src/lib/store.tsx`, `types.ts`, `helpers.ts` | Surface state and actions, live or demo |
 | `src/lib/live/` | Surface ↔ engine: API calls, mapping, local notes, refresh hook |
 | `src/lib/seed.ts` | Demo seed data (`.example` domains, RFC 5737 IPs), persisted to localStorage (`tl-surface-vite-v1`) |
-| `src/components/modals/`, `surface/` | Surface modals and primitives |
+| `src/components/modals/`, `surface/` | Surface modals and primitives. Every button gets its tooltip from `surface/hint-button.tsx` (`HintButton`, or `Hint` around anything else) |
 | `src/components/ui/` | shadcn components. Add more with `pnpm dlx shadcn@latest add <name>` |
 | `docs/backend-api/` | Endpoint reference for the engine API |
 

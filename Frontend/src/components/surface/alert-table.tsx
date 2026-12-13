@@ -2,19 +2,20 @@ import { Link } from "react-router"
 import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table"
 import type { AlertItem } from "@/lib/api/intelligence"
 import { alertPath } from "@/lib/routes"
-import { EmptyState, Pill, SeverityPill } from "./primitives"
+import { EmptyState, Pill, SeverityLabel } from "./primitives"
 import { Td, Th } from "./tables"
 
 function Severity({ item }: { item: AlertItem }) {
   const value = item.severity
   if (value === "Critical" || value === "High" || value === "Medium" || value === "Low") {
-    return <SeverityPill value={value} />
+    return <SeverityLabel value={value} />
   }
   return <Pill>{item.pending?.length ? "Pending" : "Unknown"}</Pill>
 }
 
-export function AlertTable({ items, emptyTitle = "No advisories", emptyDescription = "Published CVE advisories will appear here." }: {
+export function AlertTable({ items, yesterday = false, emptyTitle = "No advisories", emptyDescription = "Published CVE advisories will appear here." }: {
   items: AlertItem[]
+  yesterday?: boolean
   emptyTitle?: string
   emptyDescription?: string
 }) {
@@ -33,19 +34,19 @@ export function AlertTable({ items, emptyTitle = "No advisories", emptyDescripti
           <TableRow key={`${item.id}:${item.event_id ?? "history"}`}>
             <Td className="max-w-[620px] whitespace-normal max-sm:pr-5">
               <div className="flex items-start gap-2">
-                <span className={item.unread ? "mt-1.5 size-1.5 shrink-0 rounded-full bg-positive" : "size-1.5 shrink-0"} aria-label={item.unread ? "Unread" : undefined} />
+                <span className={item.unread ? "mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" : "size-1.5 shrink-0"} aria-label={item.unread ? "Unread" : undefined} />
                 <div className="min-w-0 flex-1">
-                  <Link to={alertPath(item.id)} className="font-mono text-xs font-semibold text-foreground hover:underline">
+                  <Link to={alertPath(item.id) + (yesterday ? "?period=yesterday" : "")} className="font-mono text-[13px] font-semibold text-primary-fg hover:underline">
                     {item.id}
                   </Link>
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-muted-foreground sm:hidden">
                     {new Date(item.published * 1000).toLocaleDateString()}
                     <Severity item={item} />
                   </div>
-                  <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{item.summary}</p>
+                  <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{item.summary}</p>
                   {item.state === "REJECTED" && <Pill tone="warning" className="mt-1">Withdrawn</Pill>}
                   {item.pending?.length ? (
-                    <div className="mt-1 flex flex-wrap gap-1">
+                    <div className="mt-2 flex flex-wrap gap-1">
                       {item.pending.map((source) => <Pill key={source}>Pending {source === "nvd" ? "NVD" : source}</Pill>)}
                     </div>
                   ) : null}

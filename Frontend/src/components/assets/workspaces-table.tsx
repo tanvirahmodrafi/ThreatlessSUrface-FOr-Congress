@@ -188,7 +188,7 @@ export function WorkspacesTable({
         flex: 0,
         width: 120,
         type: "numericColumn",
-        cellClass: "font-mono tabular-nums text-muted-foreground",
+        cellClass: "tabular-nums text-muted-foreground",
         valueFormatter: (p) => formatNumber(p.value ?? 0),
       },
       {

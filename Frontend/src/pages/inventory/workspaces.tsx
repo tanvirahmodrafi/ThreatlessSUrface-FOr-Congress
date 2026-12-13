@@ -1,275 +1,188 @@
-import * as React from "react";
-import { fetchWorkspacesList } from "@/lib/api/assets";
-import type { Workspace, WorkspaceSortState, WorkspaceSortField } from "@/lib/api-types/asset";
-import { WorkspacesTable } from "@/components/assets/workspaces-table";
-import { sortWorkspaces } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectTrigger,
-  SelectContent,
-  SelectItem,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { DatabaseIcon, SearchIcon, RefreshCcwIcon, TagIcon, FolderOpenIcon, FilterIcon, FilterXIcon } from "lucide-react";
-import { toast } from "sonner";
+import * as React from "react"
+import { Link } from "react-router"
+import { ArchiveIcon, DatabaseIcon, EyeIcon, FolderOpenIcon } from "lucide-react"
+import { OptionSelect } from "@/components/surface/option-select"
+import { PageHeader } from "@/components/surface/primitives"
+import { nextSort, RecordTable, Stacked, type Column, type Sort } from "@/components/surface/record-table"
+import { SeverityBlocks } from "@/components/surface/severity-blocks"
+import { Button } from "@/components/ui/button"
+import { useDebounced, useLoad, usePage, usePageSize } from "@/hooks/use-load"
+import { fetchWorkspacesList } from "@/lib/api/assets"
+import type { Workspace, WorkspaceSortField } from "@/lib/api-types/asset"
+import { cn, formatNumber, sortWorkspaces } from "@/lib/utils"
+import { useOrg } from "@/providers/org-provider"
+
+const SOURCES = [
+  { value: "all", label: "All sources" },
+  { value: "local", label: "Local" },
+  { value: "cloud", label: "Cloud" },
+  { value: "imported", label: "Imported" },
+] as const
+type Source = (typeof SOURCES)[number]["value"]
+
+const numeric = "w-[8%] text-right tabular-nums text-muted-foreground"
+
+const COLUMNS: Column<Workspace>[] = [
+  {
+    header: "Name",
+    sort: "name",
+    className: "w-[23%]",
+    cell: (w) => (
+      <Stacked
+        main={
+          <Link to={`/inventory/workspaces/${w.name}`} className="rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+            {w.name}
+          </Link>
+        }
+        sub={w.tags.join(", ")}
+        title={w.tags.join(", ")}
+      />
+    ),
+  },
+  { header: "Assets", sort: "total_assets", className: numeric, cell: (w) => formatNumber(w.total_assets) },
+  { header: "Subdomains", sort: "total_subdomains", className: "w-[11%] text-right tabular-nums text-muted-foreground", cell: (w) => formatNumber(w.total_subdomains) },
+  { header: "URLs", sort: "total_urls", className: numeric, cell: (w) => formatNumber(w.total_urls) },
+  { header: "Vulnerabilities", sort: "total_vulns", className: "w-[22%] pl-8", cell: (w) => (
+      <SeverityBlocks
+        counts={{ critical: w.vuln_critical, high: w.vuln_high, medium: w.vuln_medium, low: w.vuln_low, info: w.vuln_info }}
+        total={w.total_vulns}
+        noun={["vulnerability", "vulnerabilities"]}
+      />
+    ) },
+  {
+    header: "Risk",
+    sort: "risk_score",
+    className: "w-[9%]",
+    cell: (w) => (
+      <span className={cn("font-semibold tabular-nums", w.risk_score >= 75 ? "text-negative" : w.risk_score >= 50 ? "text-warning" : "text-muted-foreground")}>
+        {Math.round(w.risk_score)}
+      </span>
+    ),
+  },
+  {
+    header: "",
+    className: "w-[10%] text-right",
+    cell: (w) => (
+      <span className="flex justify-end gap-1">
+        {(
+          [
+            ["assets", EyeIcon],
+            ["artifacts", ArchiveIcon],
+          ] as const
+        ).map(([page, Icon]) => (
+          <Button key={page} asChild variant="ghost" size="icon-sm">
+            <Link to={`/inventory/${page}?workspace=${encodeURIComponent(w.name)}`} aria-label={`View ${page} of ${w.name}`} title={`View ${page}`}>
+              <Icon />
+            </Link>
+          </Button>
+        ))}
+      </span>
+    ),
+  },
+]
 
 export default function InventoryWorkspacesPage() {
-  const [workspaces, setWorkspaces] = React.useState<Workspace[]>([]);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [search, setSearch] = React.useState("");
-  const [dataSource, setDataSource] = React.useState<string>("all");
-  const [selectedTag, setSelectedTag] = React.useState<string>("all");
-  const [hideZeroAssets, setHideZeroAssets] = React.useState<boolean>(false);
-  const [useFilesystem, setUseFilesystem] = React.useState<boolean>(false);
-  const [page, setPage] = React.useState(1);
-  const [pageSize] = React.useState(20);
-  const [total, setTotal] = React.useState(0);
-  const [mode, setMode] = React.useState<string | undefined>(undefined);
-  const [sortState, setSortState] = React.useState<WorkspaceSortState>({
-    field: "last_run",
-    direction: "desc",
-  });
+  const orgId = useOrg().activeOrg?.uuid
+  const [search, setSearch] = React.useState("")
+  const [filesystem, setFilesystem] = React.useState(false)
+  const [source, setSource] = React.useState<Source>("all")
+  const [tag, setTag] = React.useState("all")
+  const [hideEmpty, setHideEmpty] = React.useState(false)
+  const [sort, setSort] = React.useState<Sort>({ field: "last_run", direction: "desc" })
+  const [pageSize, setPageSize] = usePageSize()
+  const query = useDebounced(search.trim())
+  const [page, setPage] = usePage(`${orgId}|${query}|${filesystem}|${source}|${tag}|${hideEmpty}`)
 
-  const loadWorkspaces = React.useCallback(async (_force?: boolean) => {
-    try {
-      setIsLoading(true);
-      const offset = (page - 1) * pageSize;
-      const result = await fetchWorkspacesList({
-        offset,
+  const load = React.useCallback(
+    () =>
+      // `org` is named so that switching org asks again.
+      fetchWorkspacesList({
+        offset: page * pageSize,
         limit: pageSize,
-        search: search.trim() || undefined,
-        filesystem: useFilesystem,
-        data_source: !useFilesystem && dataSource !== "all" ? dataSource : undefined,
-      });
-      setWorkspaces(result.items);
-      setTotal(result.pagination.total);
-      setMode(result.mode);
-    } catch (err) {
-      toast.error("Failed to load workspaces", {
-        description: err instanceof Error ? err.message : "",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [page, pageSize, search, dataSource, useFilesystem]);
+        search: query || undefined,
+        filesystem,
+        data_source: !filesystem && source !== "all" ? source : undefined,
+        org: orgId,
+      }),
+    [page, pageSize, query, filesystem, source, orgId],
+  )
+  const { data, error, loading, refreshing, refresh } = useLoad(load)
 
-  React.useEffect(() => {
-    loadWorkspaces();
-  }, [loadWorkspaces]);
-
-  const handleSort = React.useCallback((field: WorkspaceSortField) => {
-    setSortState((prev) => ({
-      field,
-      direction:
-        prev.field === field && prev.direction === "asc" ? "desc" : "asc",
-    }));
-  }, []);
-
-  const availableTags = React.useMemo(() => {
-    const s = new Set<string>();
-    for (const ws of workspaces) {
-      for (const t of ws.tags ?? []) s.add(t);
-    }
-    return Array.from(s).sort((a, b) => a.localeCompare(b));
-  }, [workspaces]);
-
-  const clientFilteredWorkspaces = React.useMemo(() => {
-    return workspaces.filter((ws) => {
-      if (hideZeroAssets && ws.total_assets === 0) return false;
-      if (selectedTag !== "all" && !(ws.tags ?? []).includes(selectedTag)) return false;
-      return true;
-    });
-  }, [workspaces, hideZeroAssets, selectedTag]);
-
-  // Apply client-side sorting
-  const sortedWorkspaces = React.useMemo(() => {
-    return sortWorkspaces(clientFilteredWorkspaces, sortState.field, sortState.direction);
-  }, [clientFilteredWorkspaces, sortState]);
-
-  const hasActiveFilters = Boolean(
-    search.trim() ||
-      dataSource !== "all" ||
-      selectedTag !== "all" ||
-      hideZeroAssets
-  );
-
-  const totalPages = Math.ceil(total / pageSize);
+  const tags = [...new Set(data?.items.flatMap((w) => w.tags))].sort((a, b) => a.localeCompare(b))
+  const rows =
+    data &&
+    sortWorkspaces(
+      data.items.filter((w) => !(hideEmpty && w.total_assets === 0) && (tag === "all" || w.tags.includes(tag))),
+      sort.field as WorkspaceSortField,
+      sort.direction,
+    )
 
   return (
-    <div className="space-y-4">
-      <Card className="overflow-hidden">
-        <CardHeader className="border-b bg-muted/30 py-4">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-              <CardTitle className="text-base">Workspaces Inventory</CardTitle>
-              <CardDescription>
-                {total !== undefined ? (
-                  <>
-                    <span className="font-medium text-foreground">
-                      {total.toLocaleString()}
-                    </span>{" "}
-                    workspaces found
-                    {mode ? (
-                      <>
-                        {" "}
-                        <Badge variant="outline" className="ml-2 text-xs">
-                          {mode}
-                        </Badge>
-                      </>
-                    ) : null}
-                  </>
-                ) : (
-                  "Loading workspaces..."
-                )}
-              </CardDescription>
-              </div>
-
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  variant={useFilesystem ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => {
-                    setUseFilesystem(true);
-                    setPage(1);
-                  }}
-                  disabled={isLoading && useFilesystem}
-                >
-                  <FolderOpenIcon className="size-4 mr-2" />
-                  Filesystem
-                </Button>
-
-                <Button
-                  variant={!useFilesystem ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => {
-                    setUseFilesystem(false);
-                    setPage(1);
-                  }}
-                  disabled={isLoading && !useFilesystem}
-                >
-                  <DatabaseIcon className="size-4 mr-2" />
-                  Database
-                </Button>
-
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => loadWorkspaces(true)}
-                  disabled={isLoading}
-                >
-                  <RefreshCcwIcon
-                    className={`size-4 mr-2 ${isLoading ? "animate-spin" : ""}`}
-                  />
-                  Refresh
-                </Button>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 sm:justify-end">
-              <div className="relative flex-1 min-w-[200px] max-w-sm">
-                <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  placeholder="Search workspaces..."
-                  value={search}
-                  onChange={(e) => {
-                    setSearch(e.target.value);
-                    setPage(1);
-                  }}
-                  className="pl-9"
-                />
-              </div>
-
-              <Select
-                value={selectedTag}
-                onValueChange={(v) => {
-                  setSelectedTag(v);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger className="w-[170px]">
-                  <span className="flex items-center gap-2">
-                    <TagIcon className="size-4 text-muted-foreground" />
-                    <SelectValue placeholder="Tag" />
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Tags</SelectItem>
-                  {availableTags.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {t}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
+    <>
+      <PageHeader
+        title="Workspaces"
+        description="One per target, with what each scan found."
+        actions={
+          <div className="flex rounded-lg border p-0.5" role="group" aria-label="Where to read from">
+            {(
+              [
+                [false, "Database", DatabaseIcon],
+                [true, "Filesystem", FolderOpenIcon],
+              ] as const
+            ).map(([value, label, Icon]) => (
               <Button
-                variant={hideZeroAssets ? "default" : "outline"}
+                key={label}
                 size="sm"
-                onClick={() => {
-                  setHideZeroAssets((prev) => !prev);
-                  setPage(1);
-                }}
+                variant="ghost"
+                aria-pressed={filesystem === value}
+                className={cn(filesystem === value && "bg-primary/12 text-primary-fg hover:bg-primary/12 hover:text-primary-fg")}
+                onClick={() => setFilesystem(value)}
               >
-                {hideZeroAssets ? (
-                  <FilterXIcon className="size-4 mr-2" />
-                ) : (
-                  <FilterIcon className="size-4 mr-2" />
-                )}
-                {hideZeroAssets ? "Zero Assets: Hidden" : "Hide Zero Assets"}
+                <Icon /> {label}
               </Button>
-
-              <Select
-                value={dataSource}
-                onValueChange={(v) => {
-                  setDataSource(v);
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger className="w-[170px]">
-                  <span className="flex items-center gap-2">
-                    <DatabaseIcon className="size-4 text-muted-foreground" />
-                    <SelectValue placeholder="Data source" />
-                  </span>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Sources</SelectItem>
-                  <SelectItem value="local">Local</SelectItem>
-                  <SelectItem value="cloud">Cloud</SelectItem>
-                  <SelectItem value="imported">Imported</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            ))}
           </div>
-        </CardHeader>
-
-        <CardContent className="p-0">
-          <WorkspacesTable
-            workspaces={sortedWorkspaces}
-            isLoading={isLoading}
-            pagination={{
-              page,
-              pageSize,
-              totalItems: total,
-              totalPages,
-            }}
-            sortState={sortState}
-            onSort={handleSort}
-            onPageChange={setPage}
-            hasActiveFilters={hasActiveFilters}
-          />
-        </CardContent>
-      </Card>
-    </div>
-  );
+        }
+      />
+      <RecordTable
+        rows={rows}
+        columns={COLUMNS}
+        rowKey={(w) => w.id || w.name}
+        noun={["workspace", "workspaces"]}
+        loading={loading}
+        refreshing={refreshing}
+        error={error}
+        onRefresh={refresh}
+        search={{ value: search, onChange: setSearch, placeholder: "Search workspaces", pending: search.trim() !== query }}
+        filters={
+          <>
+            <OptionSelect
+              label="Filter by tag"
+              className="w-32"
+              value={tag}
+              onChange={setTag}
+              options={[{ value: "all", label: "All tags" }, ...tags]}
+            />
+            {!filesystem && <OptionSelect label="Filter by data source" className="w-32" value={source} onChange={setSource} options={SOURCES} />}
+            <Button
+              size="sm"
+              variant="outline"
+              aria-pressed={hideEmpty}
+              className={cn("text-xs font-normal", hideEmpty && "border-primary text-primary-fg")}
+              onClick={() => setHideEmpty((v) => !v)}
+            >
+              Hide zero assets
+            </Button>
+          </>
+        }
+        sort={sort}
+        onSort={(field) => setSort((s) => nextSort(s, field))}
+        page={page}
+        onPage={setPage}
+        total={data?.pagination.total}
+        pageSize={pageSize}
+        onPageSize={setPageSize}
+      />
+    </>
+  )
 }

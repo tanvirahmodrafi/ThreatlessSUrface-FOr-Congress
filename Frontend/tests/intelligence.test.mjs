@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 import { alertDigestPath, alertPath, isSurfaceRoute, ROUTES } from "../src/lib/routes.ts"
-import { intelligenceAccountKey } from "../src/lib/intelligence-session.ts"
+import { alertFeedQuery, intelligenceAccountKey } from "../src/lib/intelligence-session.ts"
 
 test("alert routes encode identifiers and remain outside engine-backed surface routes", () => {
   assert.equal(ROUTES.alerts, "/alerts")
@@ -21,4 +21,11 @@ test("private intelligence feed requires an active product account and scopes id
   assert.equal(intelligenceAccountKey(user, true, false, true), null)
   assert.equal(intelligenceAccountKey(user, false, false, false), null)
   assert.equal(intelligenceAccountKey(user, true, true, false), null)
+})
+
+test("the bell requests a small preview and the dashboard shares the first page with its summary", () => {
+  assert.equal(alertFeedQuery(false, false), "limit=5")
+  assert.equal(alertFeedQuery(false, true), "limit=5")
+  assert.equal(alertFeedQuery(true, false), "limit=20&summary=true")
+  assert.equal(alertFeedQuery(true, true), "limit=20&summary=true&period=yesterday")
 })

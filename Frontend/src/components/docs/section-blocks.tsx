@@ -13,7 +13,7 @@ import {
   WorkflowIcon,
   type LucideIcon,
 } from "lucide-react"
-import { Badge } from "@/components/ui/badge"
+import { StatusDot } from "@/components/surface/primitives"
 import { Input } from "@/components/ui/input"
 import type {
   DocsChangelogEntry,
@@ -151,82 +151,42 @@ function ContributorsBlock({ content }: SectionBlockProps) {
 
 // ── Features ───────────────────────────────────────────────────────────────
 
-export const FEATURE_STATUS: Record<FeatureStatus, { label: string; variant: "success" | "info" | "warning" | "secondary" }> = {
-  live: { label: "Live", variant: "success" },
-  beta: { label: "Beta", variant: "info" },
-  upcoming: { label: "Upcoming", variant: "warning" },
-  planned: { label: "Planned", variant: "secondary" },
+export const FEATURE_STATUS: Record<FeatureStatus, { label: string; tone: "positive" | "info" | "warning" | "quiet" }> = {
+  live: { label: "Live", tone: "positive" },
+  beta: { label: "Beta", tone: "info" },
+  upcoming: { label: "Upcoming", tone: "warning" },
+  planned: { label: "Planned", tone: "quiet" },
 }
 
 function FeaturesBlock({ section, live }: SectionBlockProps) {
   const features = section.features ?? []
-  const counts = features.reduce<Record<string, number>>((acc, f) => ({ ...acc, [f.status]: (acc[f.status] ?? 0) + 1 }), {})
   return (
-    <div className="space-y-5">
+    <div className="space-y-10">
       {features.length > 0 && (
-        <>
-          <div className="flex flex-wrap gap-2">
-            {(Object.keys(FEATURE_STATUS) as FeatureStatus[])
-              .filter((s) => counts[s])
-              .map((s) => (
-                <Badge key={s} variant={FEATURE_STATUS[s].variant}>
-                  {counts[s]} {FEATURE_STATUS[s].label.toLowerCase()}
-                </Badge>
-              ))}
-          </div>
-          <div className="overflow-x-auto rounded-xl border">
-            <table className="w-full border-collapse text-sm">
-              <thead className="border-b bg-muted/50">
-                <tr>
-                  <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Feature</th>
-                  <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Status</th>
-                  <th className="hidden px-3 py-2 text-left text-xs font-semibold text-muted-foreground sm:table-cell">
-                    Description
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {features.map((f, i) => (
-                  <tr key={`${f.name}-${i}`}>
-                    <td className="px-3 py-2.5 align-top">
-                      <div className="font-medium">{f.name}</div>
-                      <div className="mt-0.5 text-xs text-muted-foreground sm:hidden">{f.description}</div>
-                    </td>
-                    <td className="px-3 py-2.5 align-top">
-                      <Badge variant={FEATURE_STATUS[f.status]?.variant ?? "secondary"}>
-                        {FEATURE_STATUS[f.status]?.label ?? f.status}
-                      </Badge>
-                    </td>
-                    <td className="hidden px-3 py-2.5 align-top text-muted-foreground sm:table-cell">{f.description}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+        <ul className="divide-y border-y">
+          {features.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="flex items-baseline justify-between gap-6 py-3.5 break-inside-avoid">
+              <div className="min-w-0">
+                <div className="text-[15px] font-medium text-foreground">{f.name}</div>
+                {f.description && <div className="mt-0.5 text-sm text-muted-foreground">{f.description}</div>}
+              </div>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                <StatusDot tone={FEATURE_STATUS[f.status]?.tone ?? "quiet"}>{FEATURE_STATUS[f.status]?.label ?? f.status}</StatusDot>
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
       {live && (
-        <div className="rounded-xl border bg-muted/30 p-4">
+        <div>
           <LiveLabel live={live} title="Running engine" />
-          <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-[8rem_1fr]">
+          <dl className="mt-4 grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-[8rem_1fr]">
             <dt className="text-muted-foreground">Version</dt>
-            <dd className="font-mono text-xs">{live.engine_version}</dd>
+            <dd className="font-mono text-[13px]">{live.engine_version}</dd>
             <dt className="text-muted-foreground">Step types</dt>
-            <dd className="flex flex-wrap gap-1.5">
-              {live.step_types.map((t) => (
-                <Badge key={t} variant="outline" className="font-mono">
-                  {t}
-                </Badge>
-              ))}
-            </dd>
+            <dd className="font-mono text-[13px] leading-6">{live.step_types.join(", ")}</dd>
             <dt className="text-muted-foreground">Runners</dt>
-            <dd className="flex flex-wrap gap-1.5">
-              {live.runners.map((t) => (
-                <Badge key={t} variant="outline" className="font-mono">
-                  {t}
-                </Badge>
-              ))}
-            </dd>
+            <dd className="font-mono text-[13px]">{live.runners.join(", ")}</dd>
             <dt className="text-muted-foreground">API endpoints</dt>
             <dd className="tabular-nums">{live.api_total}</dd>
           </dl>

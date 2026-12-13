@@ -57,6 +57,8 @@ func (s *Service) Routes(parent fiber.Router, guard Authorize, who func(*fiber.C
 	list := func(c *fiber.Ctx) error {
 		f := params(c)
 		f.Digest = c.Params("digest")
+		f.Summary = c.Query("summary") == "true"
+		f.Yesterday = s.local && c.Query("period") == "yesterday"
 		if f.Digest != "" {
 			if _, e := uuid.Parse(f.Digest); e != nil {
 				return fiber.ErrNotFound

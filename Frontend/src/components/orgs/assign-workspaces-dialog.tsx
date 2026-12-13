@@ -88,12 +88,11 @@ export function AssignWorkspacesDialog({ org, allWorkspaces, onClose, onAssigned
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Assign workspaces to {org.name}</DialogTitle>
           <DialogDescription>
-            Their assets, vulnerabilities and runs move into the org too, so existing scan data is
-            grouped without re-scanning.
+            Their scan data moves with them.
           </DialogDescription>
         </DialogHeader>
 
@@ -144,7 +143,7 @@ export function AssignWorkspacesDialog({ org, allWorkspaces, onClose, onAssigned
             {selected.size === 0 ? "Nothing selected" : `${selected.size} selected`}
           </span>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose} disabled={busy}>
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={() => void handleAssign()} disabled={busy || selected.size === 0}>

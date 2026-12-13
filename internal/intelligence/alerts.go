@@ -17,6 +17,7 @@ type Account struct {
 	Since     int64
 }
 type Filter struct {
+	Summary, Yesterday                           bool
 	Limit                                        int
 	Cursor, Severity, Status, Unread, Digest, ID string
 }
@@ -88,16 +89,37 @@ func (s *Service) Alerts(ctx context.Context, a Account, f Filter) (Page, error)
 	visible := "(c.state='PUBLISHED' OR original.id IS NOT NULL)"
 	if s.local && f.ID == "" && f.Digest == "" {
 		start := localDay(time.Now())
+		if f.Yesterday {
+			start -= 86400
+		}
 		page.Day = time.Unix(start+6*3600, 0).UTC().Format(time.DateOnly)
 		visible += fmt.Sprintf(" AND c.published>=%d AND c.published<%d", start, start+86400)
 	}
 	unread := `(original.occurred>=COALESCE(p.active_from,?) AND latest.id>COALESCE(u.read_id,0))`
-	if a.User != "" {
+	// Count the full visible catalog before filtering or paging. Only the dashboard
+	// needs a severity breakdown, so keep the lightweight bell query separate.
+	switch {
+	case a.User == "":
+		unread = "(1=0)"
+	case (page.Day != "" || f.Summary) && f.ID == "" && f.Digest == "":
+		var counts []struct {
+			Severity      string
+			Total, Unread int
+		}
+		query := "SELECT c.severity, COUNT(*) AS total, COUNT(*) FILTER (WHERE " + unread + ") AS unread" + base + "WHERE " + visible + " GROUP BY c.severity"
+		if err := s.DB.NewRaw(query, append([]any{a.Since}, args...)...).Scan(ctx, &counts); err != nil {
+			return page, err
+		}
+		page.Counts = map[string]int{"all": 0}
+		for _, row := range counts {
+			page.Counts[row.Severity] = row.Total
+			page.Counts["all"] += row.Total
+			page.Unread += row.Unread
+		}
+	default:
 		if err := s.DB.NewRaw("SELECT COUNT(*)"+base+"WHERE "+visible+" AND "+unread, append(args, a.Since)...).Scan(ctx, &page.Unread); err != nil {
 			return page, err
 		}
-	} else {
-		unread = "(1=0)"
 	}
 	where := []string{visible}
 	if f.Digest != "" {
@@ -115,21 +137,6 @@ func (s *Service) Alerts(ctx context.Context, a Account, f Filter) (Page, error)
 		}
 		where = append(where, "c.id=?")
 		args = append(args, f.ID)
-	}
-	if page.Day != "" && a.User != "" {
-		var counts []struct {
-			Severity string
-			Total    int
-		}
-		err := s.DB.NewRaw("SELECT c.severity, COUNT(*) AS total FROM intel_cves c LEFT JOIN intel_events original ON original.cve=c.id AND original.kind='new' WHERE "+visible+" GROUP BY c.severity").Scan(ctx, &counts)
-		if err != nil {
-			return page, err
-		}
-		page.Counts = map[string]int{"all": 0}
-		for _, row := range counts {
-			page.Counts[row.Severity] = row.Total
-			page.Counts["all"] += row.Total
-		}
 	}
 	if f.Severity != "" {
 		switch f.Severity {

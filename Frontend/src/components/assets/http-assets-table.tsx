@@ -120,7 +120,7 @@ interface HttpAssetsTableProps {
 const ROW_ACTION_CLASS =
   "size-7 rounded-control border border-border-subtle bg-raised text-body shadow-xs hover:border-border-strong hover:bg-sunken hover:text-primary";
 
-function AssetValueCell({ data }: { data: HttpAsset }) {
+export function AssetValueCell({ data }: { data: HttpAsset }) {
   const assetValue = data.assetValue || data.url;
   const isUrlValue = /^https?:\/\//i.test(assetValue);
   const urlToOpen = data.url || (isUrlValue ? assetValue : "");
@@ -200,7 +200,7 @@ function AssetValueCell({ data }: { data: HttpAsset }) {
   );
 }
 
-function TitleCell({ value }: { value?: string }) {
+export function TitleCell({ value }: { value?: string }) {
   if (!value) return <span className="text-muted-foreground">-</span>;
   return (
     <Tooltip>
@@ -215,7 +215,7 @@ function TitleCell({ value }: { value?: string }) {
 }
 
 /** Up to two chips plus a `+n` overflow that reveals the rest on hover. */
-function ChipListCell({
+export function ChipListCell({
   items,
   render,
   emptyLabel = "-",
@@ -261,7 +261,7 @@ function ChipListCell({
   );
 }
 
-function TechChip(tech: string, key: string) {
+export function TechChip(tech: string, key: string) {
   return (
     <Badge key={key} variant="outline" className="gap-1.5 text-xs font-medium">
       <span className={cn("size-1.5 shrink-0 rounded-full", getTechDotColor(tech))} />
@@ -444,7 +444,7 @@ export function HttpAssetsTable({
         flex: 0,
         width: 100,
         type: "numericColumn",
-        cellClass: "font-mono tabular-nums",
+        cellClass: "tabular-nums",
         valueFormatter: (p) => p.value?.toLocaleString?.() ?? "-",
       },
       {

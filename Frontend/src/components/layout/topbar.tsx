@@ -1,162 +1,95 @@
+import * as React from "react"
 import { Link } from "react-router"
-import {
-  BellIcon,
-  BookOpenIcon,
-  ChevronRightIcon,
-  CircleUserRoundIcon,
-  LogOutIcon,
-  MoonIcon,
-  SearchIcon,
-  SettingsIcon,
-  SunIcon,
-} from "lucide-react"
-import { useTheme } from "@/components/theme-provider"
-import { GithubIcon } from "@/components/icons/github-icon"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Separator } from "@/components/ui/separator"
+import { Hint } from "@/components/surface/hint-button"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { usePageLabel } from "@/hooks/use-page-label"
+import { BAR_GRID, BAR_ICON } from "@/lib/bar"
 import { ROUTES } from "@/lib/routes"
 import { useSurface } from "@/lib/store"
-import { useAuth } from "@/providers/auth-provider"
-import { useAlerts } from "@/hooks/use-alerts"
+import { cn } from "@/lib/utils"
+import { NotificationsMenu } from "./notifications-menu"
 import { OrgSwitcher } from "./org-switcher"
+import { SearchField, SearchIconButton } from "./search-shell"
+import { ThemeToggle } from "./theme-toggle"
+import { UserMenu } from "./user-menu"
 
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("")
+const BAR_HEIGHT = 60
+// Ignore jitter smaller than this, so a resting finger does not toggle the bar.
+const MIN_MOVE = 6
+
+/** Where the bar should be: hidden while reading down, back on the way up, flat at the very top. */
+function useBarState() {
+  const [state, setState] = React.useState({ hidden: false, raised: false })
+  React.useEffect(() => {
+    let last = window.scrollY
+    const onScroll = () => {
+      const y = window.scrollY
+      const raised = y > 4
+      const moved = Math.abs(y - last) >= MIN_MOVE
+      const down = y > last
+      if (moved) last = y
+      setState((s) => {
+        const hidden = y > BAR_HEIGHT && (moved ? down : s.hidden)
+        return hidden === s.hidden && raised === s.raised ? s : { hidden, raised }
+      })
+    }
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
+  return state
 }
 
 export function Topbar() {
   const { setSearchOpen } = useSurface()
-  const { user, logout } = useAuth()
-  const { items: alertItems, unread: unreadAlerts } = useAlerts()
-  const { theme, setTheme } = useTheme()
-  const dark = theme === "dark"
   const label = usePageLabel()
-  const displayName = user?.username ?? user?.email ?? ""
+  const { hidden, raised } = useBarState()
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b bg-background/95 px-4 backdrop-blur md:px-8">
+    <header
+      className={cn(
+        BAR_GRID,
+        "sticky top-0 z-20 border-b",
+        "transition-[translate,background-color] duration-300 ease-out motion-reduce:transition-none",
+        // Same surface as the sidebar, so the two frame the page; at the top it settles into the page itself.
+        raised ? "bg-sidebar" : "bg-background",
+        hidden && "-translate-y-full",
+        // Never slide away from an open menu or from keyboard focus.
+        "has-focus-visible:translate-y-0 has-data-[state=open]:translate-y-0",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-3">
-        <SidebarTrigger />
-        <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 text-xs text-quiet">
-          <span>Workspace</span>
-          <ChevronRightIcon className="size-3" />
-          <strong className="truncate font-semibold text-foreground">{label}</strong>
+        <Hint text="Show or hide the menu">
+          <SidebarTrigger className={cn(BAR_ICON, "-ml-2")} />
+        </Hint>
+        <nav aria-label="Breadcrumb" className="flex min-w-0 items-baseline gap-2 text-sm">
+          <Link
+            to={ROUTES.workspaces}
+            className="hidden rounded-sm text-quiet transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:block"
+          >
+            Workspace
+          </Link>
+          <span aria-hidden className="hidden text-quiet/50 sm:block">
+            /
+          </span>
+          <strong className="truncate font-semibold tracking-tight text-foreground">{label}</strong>
         </nav>
       </div>
-      <div className="flex items-center gap-2">
-        <OrgSwitcher className="hidden lg:flex" />
-        <Button
-          variant="outline"
-          className="hidden h-9 w-56 justify-start gap-2 text-xs font-normal text-quiet sm:flex"
-          onClick={() => setSearchOpen(true)}
-        >
-          <SearchIcon className="size-3.5" />
-          Search assets, findings...
-          <kbd className="ml-auto rounded border bg-surface-3 px-1.5 text-[10px]">⌘ K</kbd>
-        </Button>
-        <Button variant="outline" size="icon" className="size-9 sm:hidden" aria-label="Search" onClick={() => setSearchOpen(true)}>
-          <SearchIcon />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-9"
-          aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
-          onClick={() => setTheme(dark ? "light" : "dark")}
-        >
-          {dark ? <SunIcon /> : <MoonIcon />}
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" className="relative size-9" aria-label={`CVE alerts${unreadAlerts ? `, ${unreadAlerts} unread` : ""}`}>
-              <BellIcon />
-              {unreadAlerts > 0 && <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-negative px-1 text-[9px] font-bold leading-none text-white tabular-nums">{unreadAlerts > 99 ? "99+" : unreadAlerts}</span>}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-2rem))]">
-            <DropdownMenuLabel className="flex items-center justify-between gap-2"><span>CVE alerts</span>{unreadAlerts > 0 && <span className="text-[10px] text-quiet">{unreadAlerts} unread</span>}</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {alertItems.length ? alertItems.slice(0, 5).map((item) => (
-              <DropdownMenuItem key={`${item.id}:${item.event_id ?? "history"}`} asChild className="items-start whitespace-normal py-2">
-                <Link to={`/alerts/${encodeURIComponent(item.id)}`} className="flex flex-col gap-1">
-                  <span className="flex w-full items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold">{item.id}</span>
-                    {item.unread && <span className="size-1.5 shrink-0 rounded-full bg-positive" />}
-                  </span>
-                  <span className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">{item.summary}</span>
-                </Link>
-              </DropdownMenuItem>
-            )) : <div className="px-2 py-3 text-center text-xs text-muted-foreground">No CVE alerts</div>}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Link to={ROUTES.alerts} className="justify-center text-xs font-medium">All alerts</Link>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Separator orientation="vertical" className="mx-1 h-6!" />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="size-8 rounded-full p-0" aria-label="User menu">
-              <Avatar className="size-8">
-                <AvatarFallback className="bg-surface-3 text-[11px] font-bold">
-                  {displayName ? initials(displayName) : <CircleUserRoundIcon className="size-4" />}
-                </AvatarFallback>
-              </Avatar>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            {user && (
-              <>
-                <DropdownMenuLabel>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-sm font-medium text-foreground">{displayName}</span>
-                    <span className="text-xs font-normal text-muted-foreground">{user.email}</span>
-                  </div>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem asChild>
-              <Link to={ROUTES.settings}>
-                <SettingsIcon />
-                Settings
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a href="https://docs.tango.org/" target="_blank" rel="noopener noreferrer">
-                <BookOpenIcon />
-                Documentation
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <a href="https://github.com/ThreatlessHQ/tango" target="_blank" rel="noopener noreferrer">
-                <GithubIcon className="size-4" />
-                GitHub
-              </a>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={logout}>
-              <LogOutIcon />
-              Sign out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+
+      <SearchField label="Search assets, findings..." onClick={() => setSearchOpen(true)} />
+
+      <div className="flex items-center justify-end gap-1">
+        <OrgSwitcher className="mr-1 hidden rounded-md border-transparent bg-transparent shadow-none xl:flex dark:border-transparent dark:bg-transparent" />
+        <SearchIconButton onClick={() => setSearchOpen(true)} />
+        <Hint text="Switch light or dark">
+          {/* The toggle keeps its own ref for its animation, so the hint sits around it. */}
+          <span className="inline-flex">
+            <ThemeToggle className={BAR_ICON} />
+          </span>
+        </Hint>
+        <NotificationsMenu className={BAR_ICON} />
+        <div className="ml-2 flex">
+          <UserMenu />
+        </div>
       </div>
     </header>
   )

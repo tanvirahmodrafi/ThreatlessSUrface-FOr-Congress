@@ -4,27 +4,15 @@ import { createOrg, deleteOrg, updateOrg } from "@/lib/api/orgs";
 import { fetchWorkspacesList } from "@/lib/api/assets";
 import type { Org } from "@/lib/api-types/org";
 import { AssignWorkspacesDialog } from "@/components/orgs/assign-workspaces-dialog";
+import { Field } from "@/components/modals/frame";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Card,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-  CardContent,
-} from "@/components/ui/card";
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableHead,
-  TableRow,
-  TableCell,
-} from "@/components/ui/table";
+import { PageHeader, Pill } from "@/components/surface/primitives";
+import { RecordTable, Stacked, type Column } from "@/components/surface/record-table";
+import { useKept } from "@/hooks/use-kept";
+import { usePage, usePageSize } from "@/hooks/use-load";
+import { cn, errorText } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -40,15 +28,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  BuildingIcon,
   PlusIcon,
-  RefreshCcwIcon,
   MoreHorizontalIcon,
   FolderPlusIcon,
   PencilIcon,
   Trash2Icon,
-  GlobeIcon,
-  CheckIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -60,6 +44,8 @@ export default function OrgsPage() {
   const [renameTarget, setRenameTarget] = React.useState<Org | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<Org | null>(null);
   const [assignTarget, setAssignTarget] = React.useState<Org | null>(null);
+
+  const doomed = useKept(deleteTarget);
 
   const [newName, setNewName] = React.useState("");
   const [newDescription, setNewDescription] = React.useState("");
@@ -94,7 +80,7 @@ export default function OrgsPage() {
       setNewDescription("");
       await refresh();
     } catch (err) {
-      toast.error(cleanError(err, "Failed to create org"));
+      toast.error(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -114,7 +100,7 @@ export default function OrgsPage() {
       setRenameTarget(null);
       await refresh();
     } catch (err) {
-      toast.error(cleanError(err, "Failed to rename org"));
+      toast.error(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -130,15 +116,11 @@ export default function OrgsPage() {
           ? `Deleted ${deleteTarget.name} and its data`
           : `Deleted ${deleteTarget.name} — its data moved to the default org`
       );
-      if (activeOrg?.uuid === deleteTarget.uuid) {
-        selectOrg(null);
-        return; // selectOrg reloads
-      }
+      if (activeOrg?.uuid === deleteTarget.uuid) selectOrg(null);
       setDeleteTarget(null);
-      setPurge(false);
       await refresh();
     } catch (err) {
-      toast.error(cleanError(err, "Failed to delete org"));
+      toast.error(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -150,158 +132,178 @@ export default function OrgsPage() {
     await loadWorkspaces();
   };
 
+  const [refreshing, setRefreshing] = React.useState(false);
+  const [search, setSearch] = React.useState("");
+  const [pageSize, setPageSize] = usePageSize();
+  const [page, setPage] = usePage(search);
+
+  const reload = async () => {
+    setRefreshing(true);
+    await refresh();
+    await loadWorkspaces();
+    setRefreshing(false);
+  };
+
+  const query = search.trim().toLowerCase();
+  const rows =
+    isLoading && orgs.length === 0
+      ? undefined
+      : orgs.filter((o) => `${o.name} ${o.description ?? ""} ${o.tags.join(" ")}`.toLowerCase().includes(query));
+
+  const count = (value: number | undefined) => (value ?? 0).toLocaleString("en-US");
+  // One choice at a time: the radio marks what the whole dashboard is showing.
+  const isViewing = (org: Org) => (activeOrg?.uuid ?? "") === org.uuid;
+  const view = (org: Org) => {
+    if (isViewing(org)) return;
+    selectOrg(org.uuid ? { uuid: org.uuid, name: org.name } : null);
+    toast.success(org.uuid ? `Now viewing ${org.name}` : "Now viewing all orgs");
+  };
+  const sum = (key: "total_workspaces" | "total_assets" | "total_vulns" | "total_runs") =>
+    orgs.reduce((n, o) => n + (o.stats?.[key] ?? 0), 0);
+  const everything = {
+    uuid: "",
+    name: "All orgs",
+    description: "Everything together",
+    tags: [],
+    is_default: false,
+    stats: {
+      total_workspaces: sum("total_workspaces"),
+      total_assets: sum("total_assets"),
+      total_vulns: sum("total_vulns"),
+      total_runs: sum("total_runs"),
+    },
+  } as unknown as Org;
+
+  const number = "text-right tabular-nums";
+  const columns: Column<Org>[] = [
+    {
+      header: "Name",
+      className: "w-[36%]",
+      cell: (org) => {
+        const viewing = isViewing(org);
+        return (
+          <div className="flex h-[34px] items-center gap-3">
+            <button
+              type="button"
+              role="radio"
+              aria-checked={viewing}
+              aria-label={`View ${org.name}`}
+              onClick={() => view(org)}
+              className={cn(
+                "flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                viewing ? "border-primary" : "border-input hover:border-primary"
+              )}
+            >
+              {viewing && <span className="size-2 rounded-full bg-primary" />}
+            </button>
+            <Stacked
+              main={
+                <span className="flex items-center gap-2">
+                  <span className="truncate">{org.name}</span>
+                  {org.is_default && (
+                    <span title="Anything not assigned to an org lands here">
+                      <Pill className="h-4">default</Pill>
+                    </span>
+                  )}
+                </span>
+              }
+              sub={org.description}
+            />
+          </div>
+        );
+      },
+    },
+    {
+      header: "Tags",
+      className: "w-[19%]",
+      cell: (org) =>
+        org.tags.length ? (
+          <span className="flex gap-1 overflow-hidden" title={org.tags.join(", ")}>
+            {org.tags.map((t) => (
+              <Pill key={t} className="border-transparent">
+                {t}
+              </Pill>
+            ))}
+          </span>
+        ) : (
+          <span className="text-quiet">-</span>
+        ),
+    },
+    { header: "Workspaces", className: cn("w-[12%]", number), cell: (o) => count(o.stats?.total_workspaces) },
+    { header: "Assets", className: cn("w-[8%]", number), cell: (o) => count(o.stats?.total_assets) },
+    { header: "Vulns", className: cn("w-[8%]", number), cell: (o) => count(o.stats?.total_vulns) },
+    { header: "Runs", className: cn("w-[10%]", number), cell: (o) => count(o.stats?.total_runs) },
+    {
+      header: "",
+      className: "w-[7%] text-right",
+      cell: (org) => org.uuid && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${org.name}`}>
+              <MoreHorizontalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuItem onSelect={() => setAssignTarget(org)}>
+              <FolderPlusIcon className="size-4" />
+              Assign workspaces
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={org.is_default}
+              onSelect={() => {
+                setRenameTarget(org);
+                setRenameValue(org.name);
+              }}
+            >
+              <PencilIcon className="size-4" />
+              Rename
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              disabled={org.is_default}
+              className="text-destructive focus:text-destructive"
+              onSelect={() => {
+                setDeleteTarget(org);
+                setPurge(false);
+              }}
+            >
+              <Trash2Icon className="size-4" />
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ),
+    },
+  ];
+
   return (
-    <div className="flex flex-col gap-4">
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4">
-          <div>
-            <CardTitle className="flex items-center gap-2">
-              <BuildingIcon className="size-5 text-primary" />
-              Orgs
-            </CardTitle>
-            <CardDescription>
-              Group workspaces under one org to query assets, findings and scans across all of
-              them. Data with no org belongs to <span className="font-medium">default</span>, and
-              with no org selected the dashboard spans every org.
-            </CardDescription>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={isLoading}>
-              <RefreshCcwIcon className="size-4" />
-              Refresh
-            </Button>
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <PlusIcon className="size-4" />
-              New org
-            </Button>
-          </div>
-        </CardHeader>
-
-        <CardContent>
-          {error ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              Could not load orgs. This server may predate the org API.
-            </p>
-          ) : isLoading ? (
-            <div className="flex flex-col gap-2">
-              {[0, 1, 2].map((i) => (
-                <Skeleton key={i} className="h-12 w-full" />
-              ))}
-            </div>
-          ) : orgs.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">No orgs yet.</p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="text-right">Workspaces</TableHead>
-                  <TableHead className="text-right">Assets</TableHead>
-                  <TableHead className="text-right">Vulns</TableHead>
-                  <TableHead className="text-right">Runs</TableHead>
-                  <TableHead className="w-10" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {orgs.map((org) => {
-                  const isActive = activeOrg?.uuid === org.uuid;
-                  return (
-                    <TableRow key={org.uuid} className={isActive ? "bg-primary-soft/40" : undefined}>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => selectOrg(isActive ? null : { uuid: org.uuid, name: org.name })}
-                            className="flex items-center gap-2 text-left hover:underline"
-                            title={isActive ? "Clear org scope" : `Scope dashboard to ${org.name}`}
-                          >
-                            {isActive ? (
-                              <CheckIcon className="size-4 text-primary" />
-                            ) : (
-                              <BuildingIcon className="size-4 text-muted-foreground" />
-                            )}
-                            <span className="font-medium">{org.name}</span>
-                          </button>
-                          {org.is_default && (
-                            <Badge variant="secondary" className="text-[10px]">
-                              default
-                            </Badge>
-                          )}
-                          {org.tags.map((t) => (
-                            <Badge key={t} variant="outline" className="text-[10px]">
-                              {t}
-                            </Badge>
-                          ))}
-                        </div>
-                        {org.description && (
-                          <p className="mt-0.5 text-xs text-muted-foreground">{org.description}</p>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {org.stats?.total_workspaces ?? 0}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {org.stats?.total_assets ?? 0}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {org.stats?.total_vulns ?? 0}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {org.stats?.total_runs ?? 0}
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-8">
-                              <MoreHorizontalIcon className="size-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => setAssignTarget(org)}>
-                              <FolderPlusIcon className="size-4" />
-                              Assign workspaces
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={org.is_default}
-                              onSelect={() => {
-                                setRenameTarget(org);
-                                setRenameValue(org.name);
-                              }}
-                            >
-                              <PencilIcon className="size-4" />
-                              Rename
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              disabled={org.is_default}
-                              className="text-destructive focus:text-destructive"
-                              onSelect={() => {
-                                setDeleteTarget(org);
-                                setPurge(false);
-                              }}
-                            >
-                              <Trash2Icon className="size-4" />
-                              Delete
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-
-          {!isLoading && !error && (
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-              <GlobeIcon className="size-3.5" />
-              {activeOrg
-                ? `Scoped to ${activeOrg.name}. Click its name again to show all orgs.`
-                : "Showing all orgs. Click an org name to scope the dashboard to it."}
-            </p>
-          )}
-        </CardContent>
-      </Card>
+    <>
+      <PageHeader
+        title="Orgs"
+        description="Choose which org the dashboard shows. Assets, findings and scans follow your choice."
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            <PlusIcon /> New org
+          </Button>
+        }
+      />
+      <RecordTable
+        rows={rows}
+        columns={columns}
+        rowKey={(o) => o.uuid || "all"}
+        pinned={query ? undefined : everything}
+        onRowClick={view}
+        rowClassName={(o) => (isViewing(o) ? "bg-primary/6 hover:bg-primary/8" : undefined)}
+        noun={["org", "orgs"]}
+        loading={isLoading}
+        refreshing={refreshing}
+        error={error ? "this server may predate the org API" : null}
+        onRefresh={() => void reload()}
+        search={{ value: search, onChange: setSearch, placeholder: "Search orgs" }}
+        page={page}
+        onPage={setPage}
+        pageSize={pageSize}
+        onPageSize={setPageSize}
+      />
 
       {/* Create */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -309,13 +311,11 @@ export default function OrgsPage() {
           <DialogHeader>
             <DialogTitle>New org</DialogTitle>
             <DialogDescription>
-              Create an org, then assign workspaces to it. Existing scan data is grouped without
-              re-scanning.
+              Groups workspaces together. You assign them next.
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="org-name">Name</Label>
+            <Field label="Name" htmlFor="org-name">
               <Input
                 id="org-name"
                 value={newName}
@@ -323,19 +323,18 @@ export default function OrgsPage() {
                 placeholder="acme"
                 autoFocus
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="org-description">Description</Label>
+            </Field>
+            <Field label="Description" htmlFor="org-description">
               <Input
                 id="org-description"
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
                 placeholder="ACME Corp"
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={busy}>
+            <Button variant="ghost" onClick={() => setCreateOpen(false)} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={() => void handleCreate()} disabled={busy || !newName.trim()}>
@@ -351,20 +350,19 @@ export default function OrgsPage() {
           <DialogHeader>
             <DialogTitle>Rename org</DialogTitle>
             <DialogDescription>
-              Renaming does not move any data — workspaces stay assigned.
+              Its workspaces stay assigned.
             </DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="org-rename">Name</Label>
+          <Field label="Name" htmlFor="org-rename">
             <Input
               id="org-rename"
               value={renameValue}
               onChange={(e) => setRenameValue(e.target.value)}
               autoFocus
             />
-          </div>
+          </Field>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameTarget(null)} disabled={busy}>
+            <Button variant="ghost" onClick={() => setRenameTarget(null)} disabled={busy}>
               Cancel
             </Button>
             <Button onClick={() => void handleRename()} disabled={busy || !renameValue.trim()}>
@@ -377,41 +375,39 @@ export default function OrgsPage() {
       {/* Delete */}
       <Dialog
         open={!!deleteTarget}
-        onOpenChange={(o) => {
-          if (!o) {
-            setDeleteTarget(null);
-            setPurge(false);
-          }
-        }}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete {deleteTarget?.name}</DialogTitle>
+            <DialogTitle>Delete {doomed?.name}</DialogTitle>
             <DialogDescription>
-              By default the org&apos;s workspaces, assets, vulnerabilities and runs move to the
-              default org — nothing is lost, only the grouping.
+              Its workspaces and scan data move to the default org.
             </DialogDescription>
           </DialogHeader>
 
-          <label className="flex items-start gap-2 rounded-control border border-destructive/40 bg-destructive/5 p-3">
+          {/* Tick box and heading share one line; the detail lines up under the heading. */}
+          <label
+            className={cn(
+              "grid cursor-pointer grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 rounded-lg border px-4 py-3 transition-colors",
+              purge ? "border-destructive/50 bg-destructive/5" : "hover:bg-muted/50"
+            )}
+          >
             <Checkbox
               checked={purge}
               onCheckedChange={(v) => setPurge(v === true)}
-              className="mt-0.5"
+              className="border-destructive/60 data-checked:border-destructive data-checked:bg-destructive data-checked:text-destructive-foreground dark:data-checked:bg-destructive"
             />
-            <span className="text-sm">
-              <span className="font-medium text-destructive">Also delete its data</span>
-              <span className="block text-xs text-muted-foreground">
-                Permanently removes {deleteTarget?.stats?.total_workspaces ?? 0} workspaces,{" "}
-                {deleteTarget?.stats?.total_assets ?? 0} assets,{" "}
-                {deleteTarget?.stats?.total_vulns ?? 0} vulnerabilities and{" "}
-                {deleteTarget?.stats?.total_runs ?? 0} runs. This cannot be undone.
-              </span>
+            <span className="text-sm font-medium text-destructive">Also delete its data</span>
+            <span className="col-start-2 text-xs leading-relaxed text-muted-foreground">
+              Permanently removes {doomed?.stats?.total_workspaces ?? 0} workspaces,{" "}
+              {doomed?.stats?.total_assets ?? 0} assets,{" "}
+              {doomed?.stats?.total_vulns ?? 0} vulnerabilities and{" "}
+              {doomed?.stats?.total_runs ?? 0} runs. Cannot be undone.
             </span>
           </label>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={busy}>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)} disabled={busy}>
               Cancel
             </Button>
             <Button variant="destructive" onClick={() => void handleDelete()} disabled={busy}>
@@ -429,13 +425,6 @@ export default function OrgsPage() {
           onAssigned={() => void handleAssigned()}
         />
       )}
-    </div>
+    </>
   );
-}
-
-/** Strip the `status:` prefix the http layer prepends to error messages. */
-function cleanError(err: unknown, fallback: string): string {
-  if (!(err instanceof Error)) return fallback;
-  const match = err.message.match(/^\d+:(.*)$/);
-  return (match ? match[1] : err.message) || fallback;
 }

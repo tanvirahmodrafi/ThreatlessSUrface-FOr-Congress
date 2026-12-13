@@ -1,20 +1,21 @@
 import * as React from "react"
-import { Link, useNavigate, useParams } from "react-router"
-import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon } from "lucide-react"
+import { Link, useNavigate, useParams, useSearchParams } from "react-router"
+import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon, RefreshCwIcon } from "lucide-react"
 import { AlertTable } from "@/components/surface/alert-table"
-import { EmptyState, KeyValue, Notice, PageHeader, PageSkeleton, Panel, PanelHeader, SeverityPill } from "@/components/surface/primitives"
+import { LoadingLine } from "@/components/shared/page-load"
+import { HintButton } from "@/components/surface/hint-button"
+import { EmptyState, KeyValue, Notice, PageHeader, Panel, PanelHeader, Pill, SeverityLabel, StatsStrip } from "@/components/surface/primitives"
 import { OptionSelect } from "@/components/surface/option-select"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { getAlert, getDigest, getEmailPreference, isFeatureDisabled, isNotFound, listAlerts, markAlert, setEmailPreference, type AlertDetail, type AlertItem, type AlertPage } from "@/lib/api/intelligence"
+import { getAlert, getDigest, getEmailPreference, isFeatureDisabled, markAlert, setEmailPreference, type AlertDetail, type AlertItem } from "@/lib/api/intelligence"
 import { ROUTES } from "@/lib/routes"
-import { useAlerts } from "@/hooks/use-alerts"
+import { useAlertFeed, useAlerts } from "@/hooks/use-alerts"
 import { useAuth } from "@/providers/auth-provider"
-import { intelligenceAccountKey } from "@/lib/intelligence-session"
+import { intelligenceAccountKey, PAGE_SIZE } from "@/lib/intelligence-session"
 
-const LIMIT = 20
 const SEVERITIES = ["all", "Critical", "High", "Medium", "Low", "unknown"] as const
 const STATUSES = ["all", "PUBLISHED", "REJECTED"] as const
 
@@ -32,16 +33,22 @@ function safeEvidenceUrl(value: string) {
   }
 }
 
-function metricSummary(value: unknown, includeSeverity = true): string | null {
-  if (!value || typeof value !== "object") return null
-  if (Array.isArray(value)) return value.map((item) => metricSummary(item, includeSeverity)).filter(Boolean).join(" · ") || null
-  const data = value as Record<string, unknown>
-  const cvss = data.cvssData && typeof data.cvssData === "object" ? data.cvssData as Record<string, unknown> : data
-  const score = cvss.baseScore
-  const severity = includeSeverity ? cvss.baseSeverity ?? data.baseSeverity : null
-  const parts = [typeof score === "number" ? String(score) : null, typeof severity === "string" ? severity : null].filter(Boolean)
-  if (parts.length) return [...new Set(parts)].join(" · ")
-  return Object.values(data).map((item) => metricSummary(item, includeSeverity)).filter(Boolean).join(" · ") || null
+function metricSummary(value: unknown, includeSeverity = true) {
+  const scores = new Set<string>()
+  function collect(input: unknown) {
+    if (!input || typeof input !== "object") return
+    const data = input as Record<string, unknown>
+    const cvss = data.cvssData && typeof data.cvssData === "object" ? data.cvssData as Record<string, unknown> : data
+    const severity = includeSeverity ? cvss.baseSeverity ?? data.baseSeverity : null
+    if (typeof cvss.baseScore === "number") {
+      scores.add([cvss.baseScore, typeof severity === "string" ? severity : null].filter((part) => part !== null).join(" · "))
+    } else {
+      Object.values(data).forEach(collect)
+      if (typeof severity === "string" && !scores.size) scores.add(severity)
+    }
+  }
+  collect(value)
+  return [...scores].join(" / ") || null
 }
 
 function sourceLabel(source: string) {
@@ -68,29 +75,35 @@ function useAlertDetail(id: string | undefined) {
 
 function AlertDetailPage({ id }: { id: string }) {
   const navigate = useNavigate()
+  const [search] = useSearchParams()
+  const back = search.get("period") === "yesterday" ? ROUTES.alerts + "?period=yesterday" : ROUTES.alerts
   const { detail, error, loading } = useAlertDetail(id)
+  const metrics = React.useMemo(() => ({
+    cve: metricSummary(detail?.cve_metrics),
+    nvd: [detail?.nvd_severity, metricSummary(detail?.nvd_metrics, !detail?.nvd_severity)].filter(Boolean).join(" · "),
+  }), [detail])
   const { refresh, enabled } = useAlerts()
   const [readError, setReadError] = React.useState(false)
   React.useEffect(() => {
     if (!detail?.unread || !detail.event_id) return
     let active = true
     void markAlert(detail)
-      .then(() => refresh())
+      .then(() => { if (active) return refresh() })
       .then(() => { if (active) setReadError(false) })
       .catch(() => { if (active) setReadError(true) })
     return () => { active = false }
   }, [detail, refresh])
 
-  if (loading) return <PageSkeleton rows={3} />
+  if (loading) return <LoadingLine />
   if (error || !detail) {
     const unavailable = enabled === false || isFeatureDisabled(error)
     return (
       <>
         <PageHeader eyebrow="Threat intelligence" title={unavailable ? "Advisories unavailable" : "Advisory not found"} />
-        <Notice tone="warning" className="mb-4">
+        <Notice tone="warning" className="mb-6">
           {unavailable ? "CVE advisories are not enabled for this deployment." : "No advisory was found for this CVE ID."}
         </Notice>
-        <Button variant="outline" onClick={() => navigate(ROUTES.alerts)}>All alerts</Button>
+        <Button variant="outline" onClick={() => navigate(back)}>All alerts</Button>
       </>
     )
   }
@@ -98,23 +111,22 @@ function AlertDetailPage({ id }: { id: string }) {
   return (
     <>
       <PageHeader
-        eyebrow="Threat intelligence"
         title={detail.id}
-        description={detail.summary}
-        actions={<Button variant="outline" asChild><Link to={ROUTES.alerts}><ArrowLeftIcon />All alerts</Link></Button>}
+        description={detail.state === "REJECTED" ? "Withdrawn advisory" : "Public advisory · Applicability to your environment is unknown"}
+        actions={<Button variant="outline" asChild><Link to={back}><ArrowLeftIcon data-icon="inline-start" />All alerts</Link></Button>}
       />
-      <Notice className="mb-4">Public advisory • Applicability to your environment is unknown</Notice>
-      {(metricSummary(detail.cve_metrics) || detail.nvd_severity || metricSummary(detail.nvd_metrics)) && (
-        <Panel className="mb-4">
-          <PanelHeader title="Source reported severity" description="Scores are reported by advisory sources and may differ." />
-          <div className="px-5 pb-4">
-            {metricSummary(detail.cve_metrics) && <KeyValue label="CVE program" value={metricSummary(detail.cve_metrics)} />}
-            {(detail.nvd_severity || metricSummary(detail.nvd_metrics)) && <KeyValue label="NVD" value={[detail.nvd_severity, metricSummary(detail.nvd_metrics, false)].filter(Boolean).join(" · ")} />}
-          </div>
-        </Panel>
-      )}
+      <StatsStrip items={[
+        ["Severity", detail.severity === "unknown" ? "Unknown" : <SeverityLabel key="severity" value={detail.severity} />],
+        ["CVE Program", <span key="cve" className="text-sm">{metrics.cve ?? "Unscored"}</span>],
+        ["NVD", <span key="nvd" className="text-sm">{metrics.nvd || "Unscored"}</span>],
+        ["Published", <span key="published" className="text-sm">{new Date(detail.published * 1000).toLocaleDateString()}</span>],
+      ]} />
+      <Panel className="mb-6">
+        <PanelHeader title="Summary" />
+        <p className="p-5 text-sm leading-relaxed [overflow-wrap:anywhere]">{detail.summary}</p>
+      </Panel>
       {readError && (
-        <Notice tone="warning" className="mb-4">
+        <Notice tone="warning" className="mb-6">
           <span className="flex flex-wrap items-center justify-between gap-3">
             <span>Could not update your read state.</span>
             <Button size="sm" variant="outline" onClick={() => {
@@ -124,18 +136,18 @@ function AlertDetailPage({ id }: { id: string }) {
           </span>
         </Notice>
       )}
-      <div className="mb-4 grid gap-4 xl:grid-cols-2">
+      <div className="mb-6 grid gap-6 md:grid-cols-2">
         <Panel>
           <PanelHeader title="Affected versions" />
-          {detail.affected.length ? <ul className="grid gap-2 px-5 py-4 text-xs text-muted-foreground">{detail.affected.map((value, i) => <li key={`${value}:${i}`} className="[overflow-wrap:anywhere]">{value}</li>)}</ul> : <EmptyState title="No affected versions listed" description="Source enrichment has not provided affected version details." />}
+          {detail.affected.length ? <ul className="grid list-disc gap-2 py-4 pr-5 pl-9 text-[13px] leading-relaxed">{detail.affected.map((value, i) => <li key={`${value}:${i}`} className="[overflow-wrap:anywhere]">{value}</li>)}</ul> : <EmptyState title="No affected versions listed" description="Source enrichment has not provided affected version details." />}
         </Panel>
         <Panel>
           <PanelHeader title="Remediation" />
-          {detail.remediation.length ? <ul className="grid gap-2 px-5 py-4 text-xs text-muted-foreground">{detail.remediation.map((value, i) => <li key={`${value}:${i}`} className="[overflow-wrap:anywhere]">{value}</li>)}</ul> : <EmptyState title="No remediation listed" description="Check the linked sources for the latest vendor guidance." />}
+          {detail.remediation.length ? <ul className="grid list-disc gap-2 py-4 pr-5 pl-9 text-[13px] leading-relaxed">{detail.remediation.map((value, i) => <li key={`${value}:${i}`} className="[overflow-wrap:anywhere]">{value}</li>)}</ul> : <EmptyState title="No remediation listed" description="Check the linked sources for the latest vendor guidance." />}
         </Panel>
       </div>
-      {detail.pending?.length ? <Notice tone="neutral" className="mb-4">Waiting for {detail.pending.map((source) => source === "nvd" ? "NVD" : source).join(" and ")} enrichment.</Notice> : null}
-      <Panel className="mb-4">
+      {detail.pending?.length ? <Notice tone="neutral" className="mb-6">Waiting for {detail.pending.map((source) => source === "nvd" ? "NVD" : source).join(" and ")} enrichment.</Notice> : null}
+      <Panel className="mb-6">
         <PanelHeader title="Evidence" description={`${detail.evidence.length} source${detail.evidence.length === 1 ? "" : "s"}`} />
         {detail.evidence.length ? (
           <div className="divide-y px-5">
@@ -173,11 +185,15 @@ function EmailPreference() {
   const [available, setAvailable] = React.useState(true)
   const [saving, setSaving] = React.useState(false)
   React.useEffect(() => {
-    let active = true
-    void getEmailPreference().then(({ email_on, mail_enabled }) => { if (active) { setEnabled(email_on); setAvailable(mail_enabled !== false) } }).catch(() => { if (active) setError(true) })
-    return () => { active = false }
+    const controller = new AbortController()
+    void getEmailPreference(controller.signal).then(({ email_on, mail_enabled }) => {
+      if (controller.signal.aborted) return
+      setEnabled(email_on)
+      setAvailable(mail_enabled !== false)
+    }).catch(() => { if (!controller.signal.aborted) setError(true) })
+    return () => controller.abort()
   }, [])
-  if (!available) return <span className="text-xs text-muted-foreground">Email delivery is disabled</span>
+  if (!available) return <Pill>Email delivery off</Pill>
   const change = async (next: boolean) => {
     const previous = enabled
     setEnabled(next)
@@ -199,124 +215,153 @@ function EmailPreference() {
   </div>
 }
 
-function AlertsListPage() {
-  const [severity, setSeverity] = React.useState<(typeof SEVERITIES)[number]>("all")
+const levels = ["Critical", "High", "Medium", "Low"] as const
+type Severity = (typeof SEVERITIES)[number]
+const statusLabels = { all: "All statuses", PUBLISHED: "Published", REJECTED: "Withdrawn" } as const
+
+function SeverityBreakdown({ counts, selected, onChange }: {
+  counts: Record<string, number>
+  selected: Severity
+  onChange: (value: Severity) => void
+}) {
+  return (
+    <Panel className="mb-6">
+      <div role="group" aria-label="Filter by severity" className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
+        {levels.map((level) => {
+          const count = counts[level] ?? 0
+          return (
+            <button
+              type="button"
+              key={level}
+              aria-pressed={selected === level}
+              onClick={() => onChange(selected === level ? "all" : level)}
+              className="flex min-w-0 flex-col gap-2 bg-card px-5 py-4 text-left outline-none transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-pressed:bg-primary/10 aria-pressed:ring-1 aria-pressed:ring-primary aria-pressed:ring-inset"
+            >
+              <SeverityLabel value={level} />
+              <span className="flex w-full items-baseline justify-between gap-1">
+                <strong className="text-2xl font-semibold tracking-tight tabular-nums">{count.toLocaleString()}</strong>
+                <span className="text-xs text-quiet tabular-nums">{counts.all ? Math.round(count * 100 / counts.all) : 0}%</span>
+              </span>
+            </button>
+          )
+        })}
+      </div>
+    </Panel>
+  )
+}
+
+function CursorBar({ page, next, onChange }: { page: number; next: string | null; onChange: (cursor: string | null) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2 border-t px-4 py-3">
+      <span className="text-xs text-muted-foreground tabular-nums">Page {page}</span>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" disabled={page === 1} onClick={() => onChange(null)}>
+          <ArrowLeftIcon data-icon="inline-start" />Previous
+        </Button>
+        <Button size="sm" variant="outline" disabled={!next} onClick={() => onChange(next)}>
+          Next<ArrowRightIcon data-icon="inline-end" />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function AlertsListPage({ accountKey }: { accountKey: string }) {
+  const [search, setSearch] = useSearchParams()
+  const yesterday = search.get("period") === "yesterday"
+  const [severity, setSeverity] = React.useState<Severity>("all")
   const [status, setStatus] = React.useState<(typeof STATUSES)[number]>("all")
   const [unreadOnly, setUnreadOnly] = React.useState(false)
-  const [page, setPage] = React.useState<AlertPage | null>(null)
-  const [cursorStack, setCursorStack] = React.useState<string[]>([""])
-  const [loading, setLoading] = React.useState(true)
-  const [error, setError] = React.useState<unknown>(null)
-  const cursor = cursorStack[cursorStack.length - 1]
-  const load = React.useCallback((signal?: AbortSignal) => {
-    const params = new URLSearchParams({ limit: String(LIMIT) })
-    if (severity !== "all") params.set("severity", severity)
-    if (status !== "all") params.set("status", status)
-    if (unreadOnly) params.set("unread", "true")
-    if (cursor) params.set("cursor", cursor)
-    void listAlerts(params, signal).then((next) => { if (!signal?.aborted) { setPage(next); setError(null) } }).catch((reason) => { if (!signal?.aborted) setError(reason) }).finally(() => { if (!signal?.aborted) setLoading(false) })
-  }, [severity, status, unreadOnly, cursor])
+  const [cursors, setCursors] = React.useState<string[]>([])
+  const cursor = cursors.at(-1)
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE) })
+  if (severity !== "all") params.set("severity", severity)
+  if (status !== "all") params.set("status", status)
+  if (unreadOnly) params.set("unread", "true")
+  if (cursor) params.set("cursor", cursor)
 
-  React.useEffect(() => {
-    const controller = new AbortController()
-    const refresh = () => {
-      if (document.visibilityState === "visible") load(controller.signal)
-    }
-    refresh()
-    const timer = window.setInterval(refresh, 60_000)
-    document.addEventListener("visibilitychange", refresh)
-    return () => {
-      controller.abort()
-      window.clearInterval(timer)
-      document.removeEventListener("visibilitychange", refresh)
-    }
-  }, [load])
-  const reset = (fn: () => void) => { setLoading(true); fn(); setCursorStack([""]) }
+  // The default list also supplies the bell and overview. Only filtered pages need a separate request.
+  const first = useAlerts()
+  const custom = params.size > 1
+  if (yesterday) params.set("period", "yesterday")
+  const filtered = useAlertFeed(custom ? accountKey : null, params.toString())
+  const { page, error, enabled, refresh } = custom ? filtered : first
+  const summary = first.page ?? page
+  const reset = (update: () => void) => {
+    update()
+    setCursors([])
+  }
+  const changeSeverity = (value: Severity) => reset(() => setSeverity(value))
+  const clear = () => reset(() => { setSeverity("all"); setStatus("all"); setUnreadOnly(false) })
 
   return (
     <>
       <PageHeader
-        eyebrow="Threat intelligence"
         title="CVE alerts"
-        description={page?.day && page.counts ? `${page.counts.all} advisories published on ${page.day} · Dhaka time (UTC+6)` : "Public advisories and meaningful updates to published CVEs."}
-        actions={<EmailPreference />}
+        description={summary?.day && summary.counts
+          ? `${summary.counts.all.toLocaleString()} advisories published on ${summary.day} · Dhaka time (UTC+6)`
+          : "Public advisories and updates from the CVE Program and NVD."}
+        actions={
+          <>
+            {summary?.day ? (
+              <OptionSelect
+                label="Publication day"
+                value={yesterday ? "yesterday" : "today"}
+                options={[{ value: "today", label: "Today" }, { value: "yesterday", label: "Yesterday" }]}
+                onChange={(value) => {
+                  setSearch(value === "yesterday" ? { period: value } : {})
+                }}
+              />
+            ) : first.enabled && <EmailPreference />}
+            <HintButton variant="outline" size="icon" aria-label="Refresh advisories" hint="Refresh advisories" onClick={refresh}>
+              <RefreshCwIcon />
+            </HintButton>
+          </>
+        }
       />
       {error && (
-        <Notice tone="warning" className="mb-4">
+        <Notice tone="warning" className="mb-6">
           <span className="flex flex-wrap items-center justify-between gap-3">
-            <span>{isNotFound(error) ? "CVE advisories are not enabled for this deployment." : "Could not refresh CVE advisories."}</span>
-            <Button size="sm" variant="outline" onClick={() => load()}>Retry</Button>
+            {enabled === false ? "CVE advisories are not enabled for this deployment." : "Could not refresh CVE advisories."}
+            <Button size="sm" variant="outline" onClick={refresh}>Retry</Button>
           </span>
         </Notice>
       )}
-      {page?.counts && (
-        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {(["Critical", "High", "Medium", "Low"] as const).map((level) => (
-            <Button
-              key={level}
-              variant="outline"
-              aria-pressed={severity === level}
-              className="h-auto justify-between rounded-xl bg-card px-4 py-3 aria-pressed:border-primary"
-              onClick={() => reset(() => setSeverity(severity === level ? "all" : level))}
-            >
-              <SeverityPill value={level} />
-              <span className="text-2xl font-semibold tabular-nums">{page.counts?.[level] ?? 0}</span>
-            </Button>
-          ))}
-        </div>
-      )}
+      {summary?.counts && <SeverityBreakdown counts={summary.counts} selected={severity} onChange={changeSeverity} />}
       <Panel>
         <PanelHeader
-          title={page?.day ? "Today’s advisories" : "Advisory feed"}
-          description={page ? `${page.unread.toLocaleString()} unread` : "Latest published advisories"}
+          title={summary?.day ? (yesterday ? "Yesterday’s advisories" : "Today’s advisories") : "Advisory feed"}
+          description={summary ? `${summary.unread.toLocaleString()} unread` : undefined}
           action={
             <div className="flex flex-wrap items-center gap-2">
-              <OptionSelect
-                label="Severity"
-                value={severity}
-                options={SEVERITIES.map((value) => ({ value, label: value === "all" ? "All severities" : value }))}
-                onChange={(value) => reset(() => setSeverity(value))}
-                className="w-36"
-              />
-              <OptionSelect
-                label="Status"
-                value={status}
-                options={STATUSES.map((value) => ({ value, label: value === "all" ? "All statuses" : value }))}
-                onChange={(value) => reset(() => setStatus(value))}
-                className="w-36"
-              />
-              <div className="flex items-center gap-2 px-1">
-                <Checkbox
-                  id="unread-only"
-                  checked={unreadOnly}
-                  onCheckedChange={(checked) => reset(() => setUnreadOnly(checked === true))}
-                />
-                <Label htmlFor="unread-only" className="text-xs">Unread</Label>
-              </div>
+              <OptionSelect label="Severity" value={severity} className="w-34"
+                options={SEVERITIES.map((value) => ({ value, label: value === "all" ? "All severities" : value === "unknown" ? "Unknown" : value }))}
+                onChange={changeSeverity} />
+              <OptionSelect label="Status" value={status} className="w-32"
+                options={STATUSES.map((value) => ({ value, label: statusLabels[value] }))}
+                onChange={(value) => reset(() => setStatus(value))} />
+              <Label className="flex h-8 items-center gap-2 px-1 text-xs">
+                <Checkbox checked={unreadOnly} onCheckedChange={(checked) => reset(() => setUnreadOnly(checked === true))} />
+                Unread
+              </Label>
+              {(severity !== "all" || status !== "all" || unreadOnly) &&
+                <Button size="sm" variant="ghost" onClick={clear}>Reset</Button>}
             </div>
           }
         />
-        {loading && !page ? (
-          <div className="p-5"><PageSkeleton rows={4} /></div>
-        ) : page ? (
-          <AlertTable
-            items={page.items}
-            emptyTitle={unreadOnly ? "No unread advisories" : "No matching advisories"}
-            emptyDescription="Try changing the filters or check back when new CVEs are published."
-          />
-        ) : null}
+        {!page && !error && <LoadingLine />}
         {page && (
-          <div className="flex items-center justify-between border-t px-5 py-3">
-            <span className="text-xs text-quiet">{loading ? "Refreshing…" : `${page.items.length} advisories on this page`}</span>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" disabled={cursorStack.length <= 1 || loading} onClick={() => setCursorStack((stack) => stack.slice(0, -1))}>
-                <ArrowLeftIcon />Previous
-              </Button>
-              <Button size="sm" variant="outline" disabled={!page.next || loading} onClick={() => page.next && setCursorStack((stack) => [...stack, page.next!])}>
-                Next<ArrowRightIcon />
-              </Button>
-            </div>
-          </div>
+          <>
+            <AlertTable items={page.items} yesterday={!!summary?.day && yesterday}
+              emptyTitle={unreadOnly ? "No unread advisories" : custom ? "No matching advisories" : "No advisories yet"}
+              emptyDescription={custom ? "Try changing your filters." : summary?.day && !yesterday ? "Check yesterday’s advisories or come back after the next update." : "No public advisories are available for this period."} />
+            {(cursors.length > 0 || page.next) && (
+              <CursorBar page={cursors.length + 1} next={page.next} onChange={(next) => {
+                setCursors(next ? [...cursors, next] : cursors.slice(0, -1))
+                window.scrollTo(0, 0)
+              }} />
+            )}
+          </>
         )}
       </Panel>
     </>
@@ -332,7 +377,7 @@ function DigestPage({ id }: { id: string }) {
   const cursor = cursors[cursors.length - 1]
   React.useEffect(() => {
     const controller = new AbortController()
-    const params = new URLSearchParams({ limit: String(LIMIT) })
+    const params = new URLSearchParams({ limit: String(PAGE_SIZE) })
     if (cursor) params.set("cursor", cursor)
     void getDigest(id, params, controller.signal).then((result) => { setError(false); setItems(result.items); setNext(result.next) }).catch(() => { if (!controller.signal.aborted) setError(true) })
     return () => controller.abort()
@@ -353,27 +398,17 @@ function DigestPage({ id }: { id: string }) {
           </span>
         </Notice>
       ) : items === null ? (
-        <PageSkeleton rows={4} />
+        <LoadingLine />
       ) : (
         <Panel>
           <PanelHeader title="Digest advisories" />
           <AlertTable items={items} emptyTitle="No advisories in this digest" emptyDescription="This digest contains no visible advisory updates." />
           {(cursors.length > 1 || next) && (
-            <div className="flex justify-between border-t px-5 py-3">
-              <Button size="sm" variant="outline" disabled={cursors.length === 1} onClick={() => {
-                setItems(null)
-                setCursors((stack) => stack.slice(0, -1))
-              }}>
-                <ArrowLeftIcon />Previous
-              </Button>
-              <Button size="sm" variant="outline" disabled={!next} onClick={() => {
-                if (!next) return
-                setItems(null)
-                setCursors((stack) => [...stack, next])
-              }}>
-                Next<ArrowRightIcon />
-              </Button>
-            </div>
+            <CursorBar page={cursors.length} next={next} onChange={(cursor) => {
+              setItems(null)
+              setCursors(cursor ? [...cursors, cursor] : cursors.slice(0, -1))
+              window.scrollTo(0, 0)
+            }} />
           )}
         </Panel>
       )}
@@ -381,13 +416,14 @@ function DigestPage({ id }: { id: string }) {
   )
 }
 
-export function IntelligencePage() {
+export default function IntelligencePage() {
   const { digestId, id } = useParams()
+  const [search] = useSearchParams()
   const { user, isAuthenticated, isLoading } = useAuth()
   const accountKey = intelligenceAccountKey(user, isAuthenticated, isLoading, import.meta.env.VITE_USE_MOCK === "true")
-  if (isLoading) return <PageSkeleton rows={3} />
+  if (isLoading) return <LoadingLine />
   if (!accountKey) return <Notice tone="warning">An active product account is required to view CVE advisories.</Notice>
   if (digestId) return <DigestPage key={`${accountKey}:${digestId}`} id={digestId} />
   if (id) return <AlertDetailPage key={`${accountKey}:${id}`} id={id} />
-  return <AlertsListPage />
+  return <AlertsListPage key={`${accountKey}:${search.get("period")}`} accountKey={accountKey} />
 }

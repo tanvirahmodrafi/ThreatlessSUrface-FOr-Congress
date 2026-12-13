@@ -164,13 +164,13 @@ export function DataGrid<T>({
   }
 
   // Beyond the header and rows themselves: 1px for the header's bottom border
-  // and 10px for the horizontal-scroll gutter AG Grid always keeps in the
-  // layout — that is the `::-webkit-scrollbar` height set in globals.css. Leave
-  // them out and the box lands ~11px short, which puts a vertical scrollbar on
+  // and 9px for the horizontal-scroll gutter AG Grid always keeps in the
+  // layout — that is the `::-webkit-scrollbar` height set in index.css. Leave
+  // them out and the box lands ~10px short, which puts a vertical scrollbar on
   // a table that would otherwise fit exactly.
   const autoHeight = Math.min(
     maxAutoHeight,
-    headerHeight + 1 + Math.max(rows.length, 3) * rowHeight + 10
+    headerHeight + 1 + Math.max(rows.length, 3) * rowHeight + 9
   );
 
   return (

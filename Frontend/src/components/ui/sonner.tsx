@@ -1,49 +1,47 @@
-"use client"
-
-import { useTheme } from "@/components/theme-provider"
+import type * as React from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { CheckIcon, InfoIcon, Loader2Icon, TriangleAlertIcon, XIcon } from "lucide-react"
+import { useTheme } from "@/components/theme-provider"
 
-const Toaster = ({ ...props }: ToasterProps) => {
+// The look lives in index.css under ".toaster", so every toast() call gets it.
+// Its shape needs the icon: call toast.info(), not a plain toast().
+export function Toaster(props: ToasterProps) {
   const { theme } = useTheme()
 
   return (
-    <Sonner
-      theme={theme as ToasterProps["theme"]}
-      className="toaster group"
-      icons={{
-        success: (
-          <CircleCheckIcon className="size-4" />
-        ),
-        info: (
-          <InfoIcon className="size-4" />
-        ),
-        warning: (
-          <TriangleAlertIcon className="size-4" />
-        ),
-        error: (
-          <OctagonXIcon className="size-4" />
-        ),
-        loading: (
-          <Loader2Icon className="size-4 animate-spin" />
-        ),
-      }}
-      style={
-        {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
-        } as React.CSSProperties
-      }
-      toastOptions={{
-        classNames: {
-          toast: "cn-toast",
-        },
-      }}
-      {...props}
-    />
+    <>
+      <MeltFilter />
+      <Sonner
+        theme={theme as ToasterProps["theme"]}
+        className="toaster"
+        duration={5000}
+        expand
+        gap={10}
+        icons={{
+          success: <CheckIcon strokeWidth={3.25} />,
+          info: <InfoIcon strokeWidth={2.75} />,
+          warning: <TriangleAlertIcon strokeWidth={2.75} />,
+          error: <XIcon strokeWidth={3.25} />,
+          loading: <Loader2Icon strokeWidth={3} className="animate-spin" />,
+        }}
+        style={{ "--width": "392px" } as React.CSSProperties}
+        {...props}
+      />
+    </>
   )
 }
 
-export { Toaster }
+/** Blurs a shape and cuts it sharp again, which rounds its corners and fills its inner ones. The text is drawn back on top. */
+function MeltFilter() {
+  return (
+    <svg aria-hidden className="absolute size-0">
+      <filter id="toast-melt" x="-5%" y="-10%" width="110%" height="120%" colorInterpolationFilters="sRGB">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="7" />
+        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -8.5" result="shape" />
+        <feFlood style={{ floodColor: "var(--toast-surface)" }} />
+        <feComposite in2="shape" operator="in" result="base" />
+        <feComposite in="SourceGraphic" in2="base" operator="atop" />
+      </filter>
+    </svg>
+  )
+}

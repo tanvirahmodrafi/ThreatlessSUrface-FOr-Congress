@@ -11,17 +11,11 @@ export function RootLayout() {
   )
 }
 
-/** Centred column for the signed-out screens. */
+/** The signed-out screens fill the window themselves. */
 export function AuthLayout() {
   React.useEffect(() => {
     document.title = "Sign in · Threatless Surface"
   }, [])
 
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="w-full max-w-lg">
-        <Outlet />
-      </div>
-    </div>
-  )
+  return <Outlet />
 }
