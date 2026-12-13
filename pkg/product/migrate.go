@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ThreatlessHQ/tango/v5/internal/intelligence"
 	"github.com/uptrace/bun"
 )
 
@@ -31,6 +32,12 @@ func MigrateProduct(ctx context.Context, db *bun.DB) error {
 		}
 	}
 
+	if err := intelligence.Migrate(ctx, db); err != nil {
+		return err
+	}
+	if err := intelligence.MigrateMembership(ctx, db); err != nil {
+		return err
+	}
 	if err := migrateExistingColumns(ctx, db); err != nil {
 		return err
 	}

@@ -213,6 +213,9 @@ func tryAPIKeyAuth(c *fiber.Ctx) bool {
 	if err == nil && user.Status == UserStatusActive {
 		claims.Email = user.Email
 		c.Locals("product_user", &user)
+		if key.Permission == APIKeyPermRead {
+			c.Locals("intel_mode", APIKeyPermRead)
+		}
 	}
 	c.Locals("product_claims", claims)
 
@@ -296,6 +299,9 @@ func UnifiedAuth(cfg *config.Config, noAuth ...bool) fiber.Handler {
 
 			c.Locals("product_user", &user)
 			c.Locals("product_claims", productClaims)
+			if cfg.Server.JWT.SecretSigningKey != "" {
+				c.Locals("intel_mode", "session")
+			}
 			return c.Next()
 		}
 

@@ -19,6 +19,7 @@ import {
   EmptyState,
   Eyebrow,
   EvidencePill,
+  Notice,
   PageSkeleton,
   Panel,
   PanelHeader,
@@ -45,6 +46,8 @@ import {
 } from "@/lib/live/engine"
 import { fetchSystemStats } from "@/lib/api/stats"
 import type { SystemStats } from "@/lib/api-types/stats"
+import { useAlerts } from "@/hooks/use-alerts"
+import { AlertTable } from "@/components/surface/alert-table"
 
 function SeverityDonut({ summary }: { summary: VulnerabilitySummary }) {
   const segments = [
@@ -239,6 +242,7 @@ function CtemPipeline({ scans }: { scans: EngineScan[] }) {
 }
 
 export function OverviewPage() {
+  const { items: alerts, enabled: alertsEnabled, error: alertsError, refresh: refreshAlerts } = useAlerts()
   const { data, sync, openModal, setReport } = useSurface()
   const navigate = useNavigate()
   const [vulnSummary, setVulnSummary] = React.useState<VulnerabilitySummary | null>(null)
@@ -437,6 +441,27 @@ export function OverviewPage() {
           </Panel>
         ))}
       </div>
+
+      {alertsEnabled && (
+        <>
+          {alertsError && (
+            <Notice tone="warning" className="mb-4">
+              <span className="flex flex-wrap items-center justify-between gap-3">
+                <span>Could not refresh CVE advisories. Showing the latest available data.</span>
+                <Button size="sm" variant="outline" onClick={() => void refreshAlerts()}>Retry</Button>
+              </span>
+            </Notice>
+          )}
+          <Panel className="mb-4">
+            <PanelHeader
+              title="Latest CVE advisories"
+              description="Public vulnerability updates"
+              action={<PanelLink to={ROUTES.alerts}>All alerts</PanelLink>}
+            />
+            <AlertTable items={alerts} emptyTitle="No advisories yet" emptyDescription="Published CVE advisories will appear here." />
+          </Panel>
+        </>
+      )}
 
       {/* Portfolio risk + CTEM assessment pipeline (live /workspaces, /scans) */}
       <div className="mb-4 grid gap-4 xl:grid-cols-[1.3fr_1fr]">

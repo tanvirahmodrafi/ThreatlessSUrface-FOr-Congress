@@ -17,6 +17,7 @@ import { AuthenticationPage } from "@/pages/workspace"
 import { ColorVarsProvider } from "@/providers/color-vars-provider"
 import { RequireRole } from "@/components/auth/require-role"
 import { getProductMode } from "@/lib/product-mode"
+import { IntelligencePage } from "@/pages/intelligence"
 
 // Engine pages pull in heavy dependencies (AG Grid, React Flow, syntax
 // highlighting), so each loads on first visit instead of in the main bundle.
@@ -90,6 +91,9 @@ const router = createBrowserRouter([
           { path: "assets/:id", element: <AssetPage /> },
           { path: "findings", element: <FindingsPage /> },
           { path: "findings/:id", element: <FindingPage /> },
+          { path: "alerts", element: <IntelligencePage /> },
+          { path: "alerts/digests/:digestId", element: <IntelligencePage /> },
+          { path: "alerts/:id", element: <IntelligencePage /> },
           { path: "assessments", element: <AssessmentsPage /> },
           { path: "remediation", element: <Navigate to="/" replace /> },
           { path: "reports", element: <ReportsPage /> },

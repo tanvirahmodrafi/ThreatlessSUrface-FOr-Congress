@@ -11,7 +11,6 @@ import {
   SunIcon,
 } from "lucide-react"
 import { useTheme } from "@/components/theme-provider"
-import { toast } from "sonner"
 import { GithubIcon } from "@/components/icons/github-icon"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -29,6 +28,7 @@ import { usePageLabel } from "@/hooks/use-page-label"
 import { ROUTES } from "@/lib/routes"
 import { useSurface } from "@/lib/store"
 import { useAuth } from "@/providers/auth-provider"
+import { useAlerts } from "@/hooks/use-alerts"
 import { OrgSwitcher } from "./org-switcher"
 
 function initials(name: string) {
@@ -43,6 +43,7 @@ function initials(name: string) {
 export function Topbar() {
   const { setSearchOpen } = useSurface()
   const { user, logout } = useAuth()
+  const { items: alertItems, unread: unreadAlerts } = useAlerts()
   const { theme, setTheme } = useTheme()
   const dark = theme === "dark"
   const label = usePageLabel()
@@ -81,15 +82,33 @@ export function Topbar() {
         >
           {dark ? <SunIcon /> : <MoonIcon />}
         </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-9"
-          aria-label="Notifications"
-          onClick={() => toast("No new operational alerts.")}
-        >
-          <BellIcon />
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" size="icon" className="relative size-9" aria-label={`CVE alerts${unreadAlerts ? `, ${unreadAlerts} unread` : ""}`}>
+              <BellIcon />
+              {unreadAlerts > 0 && <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-negative px-1 text-[9px] font-bold leading-none text-white tabular-nums">{unreadAlerts > 99 ? "99+" : unreadAlerts}</span>}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-[min(22rem,calc(100vw-2rem))]">
+            <DropdownMenuLabel className="flex items-center justify-between gap-2"><span>CVE alerts</span>{unreadAlerts > 0 && <span className="text-[10px] text-quiet">{unreadAlerts} unread</span>}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {alertItems.length ? alertItems.slice(0, 5).map((item) => (
+              <DropdownMenuItem key={`${item.id}:${item.event_id ?? "history"}`} asChild className="items-start whitespace-normal py-2">
+                <Link to={`/alerts/${encodeURIComponent(item.id)}`} className="flex flex-col gap-1">
+                  <span className="flex w-full items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold">{item.id}</span>
+                    {item.unread && <span className="size-1.5 shrink-0 rounded-full bg-positive" />}
+                  </span>
+                  <span className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">{item.summary}</span>
+                </Link>
+              </DropdownMenuItem>
+            )) : <div className="px-2 py-3 text-center text-xs text-muted-foreground">No CVE alerts</div>}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <Link to={ROUTES.alerts} className="justify-center text-xs font-medium">All alerts</Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Separator orientation="vertical" className="mx-1 h-6!" />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

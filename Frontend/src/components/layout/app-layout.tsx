@@ -13,6 +13,7 @@ import { OrgProvider } from "@/providers/org-provider"
 import { AppSidebar } from "./app-sidebar"
 import { SearchDialog } from "./search-dialog"
 import { Topbar } from "./topbar"
+import { AlertsProvider } from "@/providers/alerts-provider"
 
 const SIDEBAR_OPEN_KEY = "tango_sidebar_open"
 const SIDEBAR_COLLAPSED_DEFAULT_KEY = "tango_sidebar_collapsed_by_default"
@@ -129,18 +130,20 @@ export function AppLayout() {
     <OrgProvider>
       {/* Inside the auth gate, so live mode never calls the engine before sign-in. */}
       <SurfaceProvider>
-        <SidebarProvider open={sidebarOpen} onOpenChange={handleSidebarOpenChange}>
-          <AppSidebar />
-          <SidebarInset className="min-w-0">
-            <Topbar />
-            <main className="mx-auto w-full max-w-[1480px] min-w-0 px-4 pt-8 pb-16 md:px-8">
-              {surface ? <SurfaceContent /> : <Outlet />}
-              {surface && <SurfaceFooter />}
-            </main>
-          </SidebarInset>
-          <SearchDialog />
-          <ModalHost />
-        </SidebarProvider>
+        <AlertsProvider>
+          <SidebarProvider open={sidebarOpen} onOpenChange={handleSidebarOpenChange}>
+            <AppSidebar />
+            <SidebarInset className="min-w-0">
+              <Topbar />
+              <main className="mx-auto w-full max-w-[1480px] min-w-0 px-4 pt-8 pb-16 md:px-8">
+                {surface ? <SurfaceContent /> : <Outlet />}
+                {surface && <SurfaceFooter />}
+              </main>
+            </SidebarInset>
+            <SearchDialog />
+            <ModalHost />
+          </SidebarProvider>
+        </AlertsProvider>
       </SurfaceProvider>
     </OrgProvider>
   )
