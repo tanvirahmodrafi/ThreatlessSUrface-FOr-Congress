@@ -30,7 +30,7 @@ import { fetchScans } from "@/lib/api/runs";
 import { ScanStatusBadge } from "@/components/scans/scan-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { TableSkeleton } from "@/components/shared/loading-skeleton";
+import { LoadingLine } from "@/components/shared/page-load";
 import { fetchStepResults } from "@/lib/api/steps";
 import type { Scan, StepResult } from "@/lib/api-types/scan";
 import type { PaginatedResponse } from "@/lib/api-types/api";
@@ -729,7 +729,7 @@ export default function ScansPage() {
                     {!areStepsExpanded ? null : (
                     <>
                     {isStepsLoading ? (
-                      <TableSkeleton rows={3} columns={3} />
+                      <LoadingLine />
                     ) : stepsError ? (
                       <div className="rounded-md border border-destructive/30 bg-destructive-soft px-3 py-2 text-sm text-destructive">
                         {stepsError}

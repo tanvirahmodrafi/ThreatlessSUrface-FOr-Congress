@@ -15,7 +15,7 @@ interface OrgContextValue {
   activeOrg: ActiveOrg | null;
   isLoading: boolean;
   error: string | null;
-  /** Select an org (or null to clear). Reloads so every view refetches. */
+  /** Select an org (or null to clear). Views refetch in place. */
   selectOrg: (org: ActiveOrg | null) => void;
   /** Re-read the org list, e.g. after a create/delete. */
   refresh: () => Promise<void>;
@@ -76,13 +76,6 @@ export function OrgProvider({ children }: { children: React.ReactNode }) {
 
     persistActiveOrg(org);
     setActiveOrgState(org);
-
-    // Every page fetches in its own effect on mount, so a reload is the only
-    // reliable way to get all of them onto the new org. Switching tenants is a
-    // deliberate, infrequent action, so the cost is acceptable.
-    if (typeof window !== "undefined") {
-      window.location.reload();
-    }
   }, []);
 
   const value = React.useMemo<OrgContextValue>(

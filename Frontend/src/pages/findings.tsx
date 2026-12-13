@@ -1,71 +1,257 @@
 import * as React from "react"
-import { Link, useNavigate, useParams } from "react-router"
-import { ArrowLeftIcon, ArrowRightIcon, ChevronDownIcon, DownloadIcon, FileTextIcon, PlusIcon, SearchIcon, SparklesIcon } from "lucide-react"
+import { Link, useParams, useSearchParams } from "react-router"
+import { ArrowRightIcon, ChevronDownIcon, CopyIcon, DownloadIcon, FileTextIcon, PencilIcon, RadarIcon, ServerIcon, XIcon } from "lucide-react"
 import { toast } from "sonner"
-import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import { Input } from "@/components/ui/input"
+import { FINDING } from "@/components/findings/finding-columns"
+import { FindingEditor } from "@/components/findings/finding-editor"
+import { FoundTimeline, type TimelineRow } from "@/components/findings/found-timeline"
+import { WeaknessMap } from "@/components/findings/weakness-map"
+import { CodeBlock } from "@/components/shared/code-block"
+import { SmoothHeight } from "@/components/shared/smooth-height"
+import { LoadingLine, PageEnter } from "@/components/shared/page-load"
+import { BackLink, NewScanButton } from "@/components/surface/page-actions"
+import { Hint, HintButton } from "@/components/surface/hint-button"
 import { OptionSelect } from "@/components/surface/option-select"
-import {
-  ConfidencePill,
-  EmptyState,
-  EvidencePill,
-  Eyebrow,
-  KeyValue,
-  Notice,
-  PageHeader,
-  PageSkeleton,
-  PaginationBar,
-  Panel,
-  PanelHeader,
-  Pill,
-  SeverityPill,
-  StatsStrip,
-  WorkflowPill,
-} from "@/components/surface/primitives"
-import { FindingTable } from "@/components/surface/tables"
-import { DistributionBar } from "@/components/surface/distribution-bar"
-import { download, isOpen } from "@/lib/helpers"
-import { assetPath, ROUTES } from "@/lib/routes"
-import { useSurface } from "@/lib/store"
-import { WORKFLOW_STATES, type Finding, type FindingDetail, type WorkflowState } from "@/lib/types"
-import { bulkTriageVulnerabilities, listUsers, triageVulnerability, type ProductUser } from "@/lib/api/product"
+import { EmptyState, EvidencePill, KeyValue, PageHeader, Panel, PanelHeader, Pill, SeverityLabel } from "@/components/surface/primitives"
+import { RecordTable, type Column } from "@/components/surface/record-table"
+import { FactStrip } from "@/components/surface/scan-summary"
+import { Segmented } from "@/components/surface/segmented"
+import { useLoad, usePage, usePageSize } from "@/hooks/use-load"
 import { fetchVulnerabilities, fetchVulnerabilityById, vulnToFinding } from "@/lib/api/vulnerabilities"
+import { dayNumber, dayText, shortDay } from "@/lib/days"
+import { download, isOpen } from "@/lib/helpers"
+import { SEVERITIES } from "@/lib/report-hosts"
+import { assetPath, findingPath, ROUTES } from "@/lib/routes"
+import { useSurface } from "@/lib/store"
+import { WORKFLOW_STATES, type Finding } from "@/lib/types"
+import { cn } from "@/lib/utils"
+import { useOrg } from "@/providers/org-provider"
 
-function EvidenceBlock({ label, value }: { label: string; value: string }) {
+const loadFindings = () =>
+  fetchVulnerabilities({ pageSize: 5000 }).then((r) =>
+    r.data
+      .filter((v) => v.severity !== "info")
+      .map(vulnToFinding)
+      .sort((a, b) => b.score - a.score),
+  )
+
+const ALL = "all"
+
+/** The values of a filter, after the choice that shows everything. */
+const choices = (all: string, values: readonly string[]) => [{ value: ALL, label: all }, ...values.map((value) => ({ value, label: value }))]
+
+const SEVERITY_CHOICES = [{ value: ALL, label: "All severities" }, ...SEVERITIES.map((value) => ({ value, label: <SeverityLabel value={value} /> }))]
+const STATUS_CHOICES = choices("All statuses", WORKFLOW_STATES)
+const EVIDENCE_CHOICES = choices("All evidence", ["Validated", "Evidence-supported", "Detected", "Hypothesised"])
+
+function exportCsv(findings: Finding[]) {
+  const rows = [
+    ["ID", "Finding", "Asset", "Severity", "Source", "Validation", "Status"],
+    ...findings.map((f) => [f.id, f.title, f.assetId, f.severity, f.source, f.validation, f.status]),
+  ]
+  const csv = rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n")
+  download(csv, "Threatless_Findings.csv", "text/csv")
+  toast.success("Findings CSV downloaded")
+}
+
+export function FindingsPage() {
+  // A new organization starts over: its own findings, and no filters left from the last one.
+  return <Findings key={useOrg().activeOrg?.uuid} />
+}
+
+function Findings() {
+  const { data: surface } = useSurface()
+  const { data, error, loading, refreshing, reload, refresh } = useLoad(loadFindings)
+  // Links from other pages arrive with the list already narrowed down.
+  const [params] = useSearchParams()
+  const [search, setSearch] = React.useState(() => params.get("q") ?? "")
+  const [severity, setSeverity] = React.useState(ALL)
+  const [status, setStatus] = React.useState(() => params.get("status") ?? ALL)
+  const [evidence, setEvidence] = React.useState(ALL)
+  const [domain, setDomain] = React.useState(ALL)
+  const [day, setDay] = React.useState<number | null>(null)
+  const [view, setView] = React.useState<"weakness" | "day">("weakness")
+  const [grouped, setGrouped] = React.useState(false)
+  const [editing, setEditing] = React.useState<Finding[] | null>(null)
+  const [pageSize, setPageSize] = usePageSize()
+  const [page, setPage] = usePage(JSON.stringify([search, severity, status, evidence, domain, day, grouped]))
+
+  const rows = React.useMemo(() => {
+    const query = search.trim().toLowerCase()
+    const allows = (chosen: string, value: string) => chosen === ALL || chosen === value
+    const matching = data?.filter(
+      (f) =>
+        `${f.title} ${f.assetId} ${f.category}`.toLowerCase().includes(query) &&
+        allows(severity, f.severity) &&
+        allows(status, f.status) &&
+        allows(evidence, f.validation) &&
+        (domain === ALL || f.assetId === domain || f.assetId.endsWith(`.${domain}`)) &&
+        (day === null || dayNumber(f.firstSeen) === day),
+    )
+    if (!matching || !grouped) return matching
+    // The worst group first: rows are already sorted, so a title's first row places its group.
+    const groups = new Map<string, Finding[]>()
+    for (const f of matching) {
+      const group = groups.get(f.title)
+      if (group) group.push(f)
+      else groups.set(f.title, [f])
+    }
+    return [...groups.values()].flat()
+  }, [data, search, severity, status, evidence, domain, day, grouped])
+
+  const timeline = React.useMemo<TimelineRow[]>(
+    () =>
+      SEVERITIES.map((name) => {
+        const findings = (data ?? []).filter((f) => f.severity === name)
+        return { name, findings, note: `${findings.filter(isOpen).length} open of ${findings.length}` }
+      }),
+    [data],
+  )
+
+  const columns: Column<Finding>[] = [
+    { ...FINDING.finding, className: "w-[32%]" },
+    { ...FINDING.severity, className: "w-[10%]" },
+    {
+      header: "Host",
+      className: "w-[20%]",
+      cell: (f) => (
+        <span className="block truncate font-mono" title={f.assetId}>
+          {f.assetId || "-"}
+        </span>
+      ),
+    },
+    { ...FINDING.evidence, className: "w-[13%]" },
+    { ...FINDING.status, className: "w-[10%]" },
+    { ...FINDING.found, className: "w-[10%] text-muted-foreground" },
+    {
+      header: "",
+      className: "w-[5%] text-right",
+      cell: (f) => (
+        <HintButton variant="ghost" size="icon-sm" hint="Edit" aria-label={`Edit ${f.title} on ${f.assetId}`} onClick={() => setEditing([f])}>
+          <PencilIcon />
+        </HintButton>
+      ),
+    },
+  ]
+
+  const viewSwitch = (
+    <Segmented
+      label="Show findings by"
+      className="w-42"
+      value={view}
+      onChange={setView}
+      options={[
+        { value: "weakness", label: "By weakness" },
+        { value: "day", label: "By day" },
+      ]}
+    />
+  )
+
+  // The card and the table arrive together.
+  if (!data && !error) return <LoadingLine />
+
+  return (
+    <PageEnter>
+      <PageHeader
+        title="Findings"
+        description="Every weakness your scans found, worst first."
+        actions={
+          <>
+            <HintButton hint={rows?.length ? "The findings listed below, for Excel or Sheets" : "There are no findings to export"} variant="outline" disabled={!rows?.length} onClick={() => rows && exportCsv(rows)}>
+              <DownloadIcon /> Export CSV
+            </HintButton>
+            <NewScanButton />
+          </>
+        }
+      />
+      {data && (
+        <Panel className="relative mb-6">
+          {/* Outside the views, so its highlight can slide. They keep the room for it. */}
+          <div className="absolute top-6 right-6 z-10">{viewSwitch}</div>
+          <SmoothHeight>
+            {view === "weakness" ? (
+              <WeaknessMap
+                findings={data}
+                picked={search}
+                onPick={setSearch}
+                onSeverity={(s) => {
+                  setSearch("")
+                  setSeverity(s)
+                }}
+                aside={<span aria-hidden className="h-8 w-42" />}
+              />
+            ) : (
+              <FoundTimeline title="Found per day" rows={timeline} picked={day} onPick={setDay} aside={<span aria-hidden className="h-8 w-42" />} />
+            )}
+          </SmoothHeight>
+        </Panel>
+      )}
+      <RecordTable
+        rows={rows}
+        columns={columns}
+        rowKey={(f) => f.id}
+        noun={["finding", "findings"]}
+        loading={loading}
+        refreshing={refreshing}
+        error={error}
+        onRefresh={refresh}
+        search={{ value: search, onChange: setSearch, placeholder: "Search finding or host..." }}
+        filters={
+          <>
+            <OptionSelect labelOnHover label="Filter by severity" className="w-36" value={severity} onChange={setSeverity} options={SEVERITY_CHOICES} />
+            <OptionSelect labelOnHover label="Filter by status" className="w-36" value={status} onChange={setStatus} options={STATUS_CHOICES} />
+            <OptionSelect labelOnHover label="Filter by evidence" className="w-40" value={evidence} onChange={setEvidence} options={EVIDENCE_CHOICES} />
+            {surface.domains.length > 1 && (
+              <OptionSelect labelOnHover label="Filter by domain" className="w-44" value={domain} onChange={setDomain} options={choices("All domains", surface.domains)} />
+            )}
+            <HintButton
+              hint="Put the same finding on different hosts together"
+              variant="outline"
+              size="sm"
+              aria-pressed={grouped}
+              className={cn("text-xs font-normal", grouped && "border-primary text-primary-fg hover:text-primary-fg")}
+              onClick={() => setGrouped((g) => !g)}
+            >
+              <CopyIcon /> Group duplicates
+            </HintButton>
+            {day !== null && (
+              <HintButton hint="Show every day again" variant="outline" size="sm" className="border-primary text-xs font-normal" aria-label={`Found ${dayText(day)}. Show every day again`} onClick={() => setDay(null)}>
+                Found {dayText(day)} <XIcon />
+              </HintButton>
+            )}
+          </>
+        }
+        groupBy={grouped ? (f) => f.title : undefined}
+        groupAction={(group) =>
+          group.length > 1 && (
+            <HintButton hint="Change all of these together" variant="ghost" size="sm" className="text-xs" onClick={() => setEditing(group)}>
+              <PencilIcon /> Edit all {group.length}
+            </HintButton>
+          )
+        }
+        page={page}
+        onPage={setPage}
+        pageSize={pageSize}
+        onPageSize={setPageSize}
+      />
+      <FindingEditor findings={editing} onClose={() => setEditing(null)} onSaved={reload} />
+    </PageEnter>
+  )
+}
+
+// ---- One finding ----------------------------------------------------------------
+
+function Evidence({ label, value, wrap }: { label: string; value?: string; wrap?: boolean }) {
   if (!value?.trim()) return null
   return (
-    <div className="mt-4">
-      <div className="mb-1.5 text-xs font-semibold">{label}</div>
-      <pre className="max-h-64 overflow-auto rounded-lg border bg-surface-2 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-        {value}
-      </pre>
-    </div>
+    <section>
+      <h3 className="mb-2 text-sm font-semibold text-foreground">{label}</h3>
+      <CodeBlock value={value} wrap={wrap} />
+    </section>
   )
 }
 
-function ScannerEvidence({ detail }: { detail: FindingDetail }) {
-  return (
-    <>
-      <div className="mt-4 grid gap-x-6 md:grid-cols-2">
-        <KeyValue label="Matched on" value={detail.assetValue} mono />
-        <KeyValue label="Rule" value={detail.info || "---"} mono />
-      </div>
-      {detail.tags.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {detail.tags.map((t) => (
-            <Pill key={t}>{t}</Pill>
-          ))}
-        </div>
-      )}
-      <EvidenceBlock label="Proof of concept" value={detail.poc} />
-      <EvidenceBlock label="HTTP request" value={detail.request} />
-      <EvidenceBlock label="HTTP response" value={detail.response} />
-    </>
-  )
-}
-
-function RawJsonViewer({ json }: { json: string }) {
+function RawData({ json }: { json: string }) {
   const [open, setOpen] = React.useState(false)
   const formatted = React.useMemo(() => {
     try {
@@ -75,486 +261,176 @@ function RawJsonViewer({ json }: { json: string }) {
     }
   }, [json])
   return (
-    <div className="mt-6 border-t pt-4">
+    <section>
+      <Hint text={open ? "Hide it" : "What the scanner wrote down"}>
       <button
         type="button"
-        className="flex w-full items-center gap-1.5 text-left text-sm font-semibold text-foreground"
+        aria-expanded={open}
+        className="flex items-center gap-1.5 rounded-sm text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => setOpen((v) => !v)}
       >
-        <ChevronDownIcon className={`size-4 transition-transform ${open ? "" : "-rotate-90"}`} />
+        <ChevronDownIcon className={cn("size-4 transition-transform motion-reduce:transition-none", !open && "-rotate-90")} />
         Raw scanner data
       </button>
-      {open && (
-        <pre className="mt-3 max-h-96 overflow-auto rounded-lg border bg-surface-2 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-          {formatted}
-        </pre>
-      )}
-    </div>
+      </Hint>
+      {open && <CodeBlock value={formatted} wrap className="mt-3" />}
+    </section>
   )
 }
 
-const EVIDENCE_OPTIONS = [
-  { value: "All", label: "All evidence" },
-  "Validated",
-  "Evidence-supported",
-  "Detected",
-  "Hypothesised",
-] as const
+/** Hosts listed on the timeline, this one included. */
+const HOSTS = 5
 
-export function FindingsPage() {
-  const { data, openModal } = useSurface()
-  const [findings, setFindings] = React.useState<Finding[]>([])
-  const [loading, setLoading] = React.useState(true)
-  const [search, setSearch] = React.useState("")
-  const [severity, setSeverity] = React.useState("All")
-  const [status, setStatus] = React.useState("All")
-  const [domain, setDomain] = React.useState("All")
-  const [validation, setValidation] = React.useState("All")
-  const [selected, setSelected] = React.useState<Set<string>>(new Set())
-  const [bulkBusy, setBulkBusy] = React.useState(false)
-  const [dedup, setDedup] = React.useState(false)
-  const [page, setPage] = React.useState(0)
-  const PAGE_SIZE = 50
-
-  React.useEffect(() => {
-    let cancelled = false
-    setLoading(true)
-    fetchVulnerabilities({ pageSize: 5000 })
-      .then((res) => {
-        if (cancelled) return
-        setFindings(res.data.filter((v) => v.severity !== "info").map(vulnToFinding))
-      })
-      .catch(() => {
-        if (!cancelled) setFindings([])
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  React.useEffect(() => setPage(0), [search, severity, status, domain, validation, dedup])
-
-  const domainOptions = React.useMemo(
-    () => [{ value: "All", label: "All domains" }, ...data.domains.map((d) => ({ value: d, label: d }))],
-    [data.domains],
-  )
-
-  const needle = search.toLowerCase()
-  const filtered = findings
-    .filter((f) => {
-      if (!`${f.title} ${f.assetId} ${f.category}`.toLowerCase().includes(needle)) return false
-      if (severity !== "All" && f.severity !== severity) return false
-      if (status !== "All" && f.status !== status) return false
-      if (validation !== "All" && f.validation !== validation) return false
-      if (domain !== "All") {
-        const host = f.assetId
-        if (host !== domain && !host.endsWith("." + domain)) return false
-      }
-      return true
-    })
-    .sort((a, b) => b.score - a.score)
-
-  const dedupKey = (f: { title: string; severity: string; category: string }) =>
-    `${f.title}::${f.severity}::${f.category}`
-
-  const grouped = React.useMemo(() => {
-    const groups = new Map<string, typeof filtered>()
-    for (const f of filtered) {
-      const key = dedupKey(f)
-      const arr = groups.get(key)
-      if (arr) arr.push(f)
-      else groups.set(key, [f])
-    }
-    return groups
-  }, [filtered])
-
-  const dupCountMap = React.useMemo(() => {
-    const m = new Map<string, number>()
-    for (const [key, arr] of grouped) m.set(key, arr.length)
-    return m
-  }, [grouped])
-
-  const displayFindings = dedup ? Array.from(grouped.values()).map((arr) => arr[0]) : filtered
-
-  const totalPages = Math.ceil(displayFindings.length / PAGE_SIZE)
-  const pagedFindings = displayFindings.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
-
-  const toggle = (id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const toggleAll = () => {
-    if (selected.size === displayFindings.length) setSelected(new Set())
-    else setSelected(new Set(displayFindings.map((f) => f.id)))
-  }
-
-  if (loading) return <PageSkeleton rows={6} />
-
-  const bulkUpdate = async (newStatus: WorkflowState) => {
-    setBulkBusy(true)
-    const ids = [...selected]
-    setFindings((prev) => prev.map((f) => (ids.includes(f.id) ? { ...f, status: newStatus } : f)))
-    try {
-      await bulkTriageVulnerabilities(ids, { triage_status: newStatus })
-      toast.success(`Updated ${ids.length} finding${ids.length === 1 ? "" : "s"} to "${newStatus}"`)
-    } catch {
-      toast.error("Failed to update findings")
-    }
-    setSelected(new Set())
-    setBulkBusy(false)
-  }
-
-  const exportCsv = () => {
-    const rows = [
-      ["ID", "Finding", "Asset", "Severity", "Source", "Validation", "Status"],
-      ...filtered.map((f) => [f.id, f.title, f.assetId, f.severity, f.source, f.validation, f.status]),
-    ]
-    const csv = rows
-      .map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(","))
-      .join("\n")
-    download(csv, "Threatless_Findings.csv", "text/csv")
-    toast.success("Findings CSV downloaded")
-  }
-
-  return (
-    <>
-      <PageHeader
-        title="Findings"
-        actions={
-          <>
-            <Button variant="outline" onClick={exportCsv}>
-              <DownloadIcon /> Export CSV
-            </Button>
-            <Button onClick={() => openModal({ type: "scan-new", mode: "Autopilot" })}>
-              <PlusIcon /> New scan
-            </Button>
-          </>
-        }
-      />
-      <StatsStrip
-        items={[
-          ["Total findings", findings.length],
-          ["Critical & high", findings.filter((f) => isOpen(f) && (f.severity === "Critical" || f.severity === "High")).length],
-          ["Validated", findings.filter((f) => f.validation === "Validated").length],
-          ["Resolved", findings.filter((f) => f.status === "Resolved").length],
-        ]}
-      />
-      <DistributionBar
-        title="Findings by severity"
-        totalLabel="findings"
-        segments={[
-          { label: "Critical", count: findings.filter((f) => f.severity === "Critical").length, color: "var(--negative)" },
-          { label: "High", count: findings.filter((f) => f.severity === "High").length, color: "var(--warning)" },
-          { label: "Medium", count: findings.filter((f) => f.severity === "Medium").length, color: "var(--info)" },
-          { label: "Low", count: findings.filter((f) => f.severity === "Low").length, color: "var(--positive)" },
-        ]}
-      />
-      <Panel>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-quiet" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search exposures..."
-                aria-label="Search findings"
-                className="h-8 w-60 pl-8 text-xs"
-              />
-            </div>
-            <OptionSelect
-              value={severity}
-              onChange={setSeverity}
-              label="Filter by severity"
-              className="w-36"
-              options={[{ value: "All", label: "All severities" }, "Critical", "High", "Medium", "Low"]}
-            />
-            <OptionSelect
-              value={status}
-              onChange={setStatus}
-              label="Filter by status"
-              className="w-36"
-              options={[{ value: "All", label: "All statuses" }, ...WORKFLOW_STATES]}
-            />
-            <OptionSelect
-              value={validation}
-              onChange={setValidation}
-              label="Filter by evidence"
-              className="w-40"
-              options={EVIDENCE_OPTIONS}
-            />
-            {domainOptions.length > 2 && (
-              <OptionSelect
-                value={domain}
-                onChange={setDomain}
-                label="Filter by domain"
-                className="w-44"
-                options={domainOptions}
-              />
-            )}
-            <Button
-              size="sm"
-              variant={dedup ? "default" : "outline"}
-              className="h-8 text-xs"
-              onClick={() => setDedup((d) => !d)}
-            >
-              Group duplicates
-            </Button>
-          </div>
-          <span className="text-[11px] text-quiet">
-            {filtered.length} matching{dedup ? ` (${displayFindings.length} unique)` : ""}
-          </span>
-        </div>
-
-        {displayFindings.length > 0 && (
-          <div className="flex items-center gap-3 border-b px-5 py-2">
-            <Checkbox
-              checked={selected.size === displayFindings.length && displayFindings.length > 0}
-              onCheckedChange={toggleAll}
-              aria-label="Select all findings"
-            />
-            {selected.size > 0 ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">{selected.size} selected</span>
-                <span className="text-xs text-muted-foreground">Set status:</span>
-                {WORKFLOW_STATES.map((ws) => (
-                  <Button key={ws} size="sm" variant="outline" className="h-6 text-[11px]" disabled={bulkBusy} onClick={() => bulkUpdate(ws)}>
-                    {ws}
-                  </Button>
-                ))}
-              </div>
-            ) : (
-              <span className="text-xs text-muted-foreground">Select findings for bulk actions</span>
-            )}
-          </div>
-        )}
-
-        {displayFindings.length ? (
-          <FindingTable findings={pagedFindings} selected={selected} onToggle={toggle} dupCounts={dedup ? dupCountMap : undefined} />
-        ) : (
-          <EmptyState title="No matching exposures" description="Try another filter or run a new assessment." />
-        )}
-        <PaginationBar page={page} totalPages={totalPages} onPage={setPage} showing={pagedFindings.length} total={displayFindings.length} />
-      </Panel>
-    </>
-  )
-}
+/** Pages built from the store link with "V-12-workspace"; the server knows the finding as 12. */
+const engineId = (id: string) => /^V-(\d+)-/.exec(id)?.[1] ?? id
 
 export function FindingPage() {
-  const { id } = useParams()
-  const navigate = useNavigate()
-  const { allData: surfaceData, openModal, setReport } = useSurface()
-  const [finding, setFinding] = React.useState<Finding | null>(null)
-  const [loading, setLoading] = React.useState(true)
-  const [users, setUsers] = React.useState<ProductUser[]>([])
+  const id = engineId(useParams().id ?? "")
+  return <FindingDetails key={id} id={id} />
+}
 
-  React.useEffect(() => {
-    if (!id) return
-    let cancelled = false
-    setLoading(true)
-    fetchVulnerabilityById(id)
-      .then((v) => {
-        if (cancelled) return
-        setFinding(v ? vulnToFinding(v) : null)
-      })
-      .catch(() => {
-        if (!cancelled) setFinding(null)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [id])
-
-  React.useEffect(() => {
-    listUsers({ limit: 100 })
-      .then((r) => setUsers(r.users))
-      .catch(() => {})
-  }, [])
-
-  const ownerOptions = React.useMemo(() => {
-    const opts: { value: string; label: string }[] = [{ value: "Unassigned", label: "Unassigned" }]
-    for (const u of users) {
-      if (u.status !== "active") continue
-      opts.push({ value: u.email, label: u.email })
-    }
-    if (finding && finding.owner !== "Unassigned" && !opts.some((o) => o.value === finding.owner)) {
-      opts.push({ value: finding.owner, label: finding.owner })
-    }
-    return opts
-  }, [users, finding])
-
-  const updateTriage = async (updates: Partial<Pick<Finding, "status" | "owner">>) => {
-    if (!finding || !id) return
-    setFinding((prev) => (prev ? { ...prev, ...updates } : null))
-    try {
-      const triageData: Record<string, unknown> = {}
-      if (updates.status) triageData.triage_status = updates.status
-      if (updates.owner) triageData.triage_owner = updates.owner
-      await triageVulnerability(id, triageData)
-    } catch {
-      toast.error("Failed to update finding")
-    }
-  }
-
-  if (loading) return <PageSkeleton rows={6} />
+function FindingDetails({ id }: { id: string }) {
+  const { allData, openModal, setReport } = useSurface()
+  const load = React.useCallback(() => fetchVulnerabilityById(id).then((v) => (v ? vulnToFinding(v) : null)), [id])
+  const { data: finding, loading, reload } = useLoad(load)
+  const [editing, setEditing] = React.useState<Finding[] | null>(null)
 
   if (!finding) {
+    if (loading) return <LoadingLine />
     return (
       <Panel>
-        <EmptyState title="Finding not found" description="It may have been removed, or findings are still loading." />
-        <div className="flex justify-center pb-8">
-          <Button asChild variant="outline">
-            <Link to={ROUTES.findings}>
-              <ArrowLeftIcon /> Back to findings
-            </Link>
-          </Button>
+        <EmptyState title="Finding not found" description="It may have been removed, or belong to another organization." />
+        <div className="flex justify-center pb-10">
+          <BackLink to={ROUTES.findings} label="Findings" />
         </div>
       </Panel>
     )
   }
 
-  const asset = surfaceData.assets.find((a) => a.host === finding.assetId || a.id === finding.assetId)
+  const { detail } = finding
+  const asset = allData.assets.find((a) => a.host === finding.assetId || a.id === finding.assetId)
+  const elsewhere = allData.findings.filter((f) => f.title === finding.title && f.assetId !== finding.assetId)
 
   return (
-    <>
+    <PageEnter>
       <PageHeader
         title={finding.title}
-        description={`${finding.id} · ${finding.category} · First seen ${finding.firstSeen}`}
+        description={
+          <span className="font-mono text-[13px] [overflow-wrap:anywhere]">{detail?.assetValue || finding.assetId}</span>
+        }
         actions={
           <>
-            <Button variant="outline" onClick={() => navigate(ROUTES.findings)}>
-              <ArrowLeftIcon /> Findings
-            </Button>
-            <Button
+            <BackLink to={ROUTES.findings} label="Findings" />
+            <HintButton
               variant="outline"
+              hint={asset ? "Everything found on this host" : "This host is not in your assets"}
               disabled={!asset}
               onClick={() => {
                 setReport("asset", asset?.id ?? null)
                 openModal({ type: "report-preview" })
               }}
             >
-              <FileTextIcon /> Asset report
-            </Button>
+              <FileTextIcon /> Host report
+            </HintButton>
+            <HintButton hint="Change its status, owner and due date" variant="outline" onClick={() => setEditing([finding])}>
+              <PencilIcon /> Edit
+            </HintButton>
+            <HintButton
+              hint={asset ? "Run a deep scan to check if this is fixed" : "This host is not in your assets"}
+              disabled={!asset}
+              onClick={() => asset && openModal({ type: "deep-start", assetId: asset.id })}
+            >
+              <RadarIcon /> Scan host again
+            </HintButton>
           </>
         }
       />
 
-      <Panel className="mb-5 flex-row flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <SeverityPill value={finding.severity} />
-          <EvidencePill value={finding.validation} />
-          {finding.detail?.confidence && <ConfidencePill value={finding.detail.confidence} />}
-          <WorkflowPill value={finding.status} />
-          <Pill>{finding.source}</Pill>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] text-muted-foreground">Update workflow</span>
-          <OptionSelect<WorkflowState>
-            value={finding.status}
-            label="Update workflow"
-            className="w-40"
-            options={WORKFLOW_STATES}
-            onChange={(status) => {
-              updateTriage({ status })
-              toast.success("Finding workflow updated")
-            }}
+      <Panel className="mb-6">
+        {elsewhere.length > 0 && (
+          <FoundTimeline
+            title={`Also on ${elsewhere.length} other ${elsewhere.length === 1 ? "host" : "hosts"}`}
+            mono
+            rows={[finding, ...elsewhere].slice(0, HOSTS).map((f) => ({
+              name: f.assetId,
+              to: f === finding ? undefined : findingPath(f.id),
+              note: f === finding ? "This one" : f.status,
+              findings: [f],
+            }))}
           />
-        </div>
+        )}
+        <FactStrip
+          className={cn("grid-cols-2 lg:grid-cols-4", elsewhere.length === 0 && "border-t-0")}
+          facts={[
+            ["Severity", <SeverityLabel key="severity" value={finding.severity} />],
+            ["Status", finding.status],
+            ["Owner", finding.owner],
+            ["Found", shortDay(finding.firstSeen)],
+          ]}
+        />
       </Panel>
 
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
-        <Panel>
-          <PanelHeader title="Technical evidence" description="Traceable observations and validation context" />
-          <div className="p-5">
-            {finding.evidence && (
-              <>
-                <Eyebrow>Description</Eyebrow>
-                <p className="mt-3 text-sm whitespace-pre-wrap text-foreground">{finding.evidence}</p>
-              </>
-            )}
-            {finding.detail?.info && (
-              <>
-                <Eyebrow className="mt-5">Reference</Eyebrow>
-                <p className="mt-3 text-sm break-words whitespace-pre-wrap text-foreground">{finding.detail.info}</p>
-              </>
-            )}
-            {finding.detail && (finding.detail.poc || finding.detail.request || finding.detail.response) && (
-              <Eyebrow className="mt-5">Evidence / PoC</Eyebrow>
-            )}
-            {finding.detail && <ScannerEvidence detail={finding.detail} />}
-            <div className="my-5 border-t" />
-            <div className="mb-2 text-sm font-semibold">Recommended response</div>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              Review access and trust boundaries, apply the relevant application or infrastructure mitigation, and re-run an authorised
-              assessment to verify the change.
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <Panel className="min-w-0 gap-7 p-6">
+          <section>
+            <h3 className="mb-2 text-sm font-semibold text-foreground">What was found</h3>
+            <p className="max-w-[75ch] text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{finding.evidence}</p>
+          </section>
+          <Evidence label="Proof" value={detail?.poc} wrap />
+          <Evidence label="Request sent" value={detail?.request} />
+          <Evidence label="Response received" value={detail?.response} />
+          <section>
+            <h3 className="mb-2 text-sm font-semibold text-foreground">What to do</h3>
+            <p className="max-w-[75ch] text-sm leading-relaxed text-muted-foreground">
+              Review who can reach this and what it trusts, apply the fix in the application or its setup, then scan the host again to check that it worked.
+              {finding.validation !== "Validated" && " This one has not been validated, so confirm it is real first."}
             </p>
-            <div className="my-5 border-t" />
-            <div className="mb-2 text-sm font-semibold">Evidence interpretation</div>
-            <Notice tone="positive">
-              {finding.validation === "Validated"
-                ? "Validated by an authorised technical assessment."
-                : "This finding reflects the stated detection confidence and should not be treated as proof of exploitability without additional validation."}
-            </Notice>
-            <Button className="mt-5" disabled={!asset} onClick={() => asset && openModal({ type: "deep-start", assetId: asset.id })}>
-              <SparklesIcon /> Reassess asset
-            </Button>
-            {finding.detail?.rawJson && <RawJsonViewer json={finding.detail.rawJson} />}
-          </div>
+          </section>
+          {detail?.rawJson && <RawData json={detail.rawJson} />}
         </Panel>
-        <Panel>
-          <PanelHeader title="Exposure context" description="Asset, provenance and lifecycle" />
-          <div className="px-5 py-3">
-            <KeyValue label="Affected asset" value={asset?.host ?? finding.assetId ?? "Unknown"} mono />
-            <div className="flex items-center justify-between border-b py-2 text-sm">
-              <span className="text-muted-foreground">Risk score</span>
-              <div className="flex items-center gap-2">
-                <span className="font-medium">{finding.score}</span>
-                <div className="h-1.5 w-16 rounded-full bg-surface-2">
-                  <div
-                    className={`h-full rounded-full ${finding.score >= 80 ? "bg-red-500" : finding.score >= 60 ? "bg-orange-500" : finding.score >= 40 ? "bg-yellow-500" : "bg-green-500"}`}
-                    style={{ width: `${finding.score}%` }}
-                  />
-                </div>
-                <span className="text-xs text-muted-foreground">/ 100</span>
+
+        <div className="min-w-0 space-y-6">
+          <Panel>
+            <PanelHeader title="Details" />
+            {asset && (
+              <div className="px-5 pt-5">
+                <HintButton hint="See everything about this host"
+                  asChild
+                  variant="outline"
+                  className="group h-10 w-full border-primary/30 bg-primary/10 px-3 font-semibold text-primary-fg hover:bg-primary/16 hover:text-primary-fg dark:border-primary/30 dark:bg-primary/10 dark:hover:bg-primary/16"
+                >
+                  <Link to={assetPath(asset.id)}>
+                    <ServerIcon /> Open host
+                    <ArrowRightIcon className="ml-auto transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                  </Link>
+                </HintButton>
               </div>
+            )}
+            <div className="px-5 py-2">
+              <KeyValue label="Host" value={finding.assetId || "-"} mono />
+              <KeyValue label="Evidence" value={<EvidencePill value={finding.validation} />} />
+              <KeyValue label="Scanner confidence" value={detail?.confidence || "-"} />
+              <KeyValue label="Found by" value={finding.source} />
+              <KeyValue label="Rule" value={detail?.info || "-"} mono />
+              <KeyValue label="Workspace" value={detail?.workspace || "-"} mono />
+              <KeyValue label="Finding ID" value={finding.id} mono />
+              {!!detail?.tags.length && (
+                <KeyValue
+                  label="Tags"
+                  value={
+                    <span className="flex flex-wrap justify-end gap-1">
+                      {detail.tags.map((t) => (
+                        <Pill key={t}>{t}</Pill>
+                      ))}
+                    </span>
+                  }
+                />
+              )}
             </div>
-            <KeyValue label="Severity" value={finding.severity} />
-            <KeyValue label="Detected by" value={finding.source} />
-            <KeyValue label="Validation" value={finding.validation} />
-            {finding.detail && <KeyValue label="Scanner confidence" value={finding.detail.confidence || "---"} />}
-            {finding.detail && <KeyValue label="Workspace" value={finding.detail.workspace} mono />}
-            <KeyValue label="First seen" value={finding.firstSeen} />
-            <div className="flex items-center justify-between border-b py-2 text-sm">
-              <span className="text-muted-foreground">Owner</span>
-              <OptionSelect
-                value={finding.owner}
-                label="Assign owner"
-                className="w-48"
-                options={ownerOptions}
-                onChange={(owner) => {
-                  updateTriage({ owner })
-                  toast.success("Owner updated")
-                }}
-              />
-            </div>
-            <KeyValue label="Target resolution" value={finding.due} />
-            <Button variant="outline" className="mt-4 mb-2" disabled={!asset} onClick={() => asset && navigate(assetPath(asset.id))}>
-              Open asset <ArrowRightIcon />
-            </Button>
-          </div>
-        </Panel>
+          </Panel>
+        </div>
       </div>
-    </>
+      <FindingEditor findings={editing} onClose={() => setEditing(null)} onSaved={reload} />
+    </PageEnter>
   )
 }

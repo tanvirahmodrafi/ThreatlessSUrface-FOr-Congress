@@ -4,7 +4,7 @@ import { CalendarClockIcon, EyeIcon, LockIcon, PencilIcon, TimerOffIcon } from "
 import { DocView } from "@/components/docs/doc-view"
 import { ThemeToggle } from "@/components/layout/theme-toggle"
 import { Button } from "@/components/ui/button"
-import { Skeleton } from "@/components/ui/skeleton"
+import { LoadingLine } from "@/components/shared/page-load"
 import { hasMinRole } from "@/hooks/use-role-guard"
 import {
   DocsClosedError,
@@ -14,6 +14,7 @@ import {
   type DocsClosedReason,
   type DocsPayload,
 } from "@/lib/api/docs"
+import { BAR_ICON } from "@/lib/bar"
 import { formatWhen } from "@/lib/docs"
 import { ROUTES } from "@/lib/routes"
 import { useAuth } from "@/providers/auth-provider"
@@ -187,6 +188,7 @@ export default function DocsPage() {
 
   if (payload?.document && content) {
     return (
+      <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
       <DocView
         content={content}
         live={payload.live}
@@ -196,15 +198,15 @@ export default function DocsPage() {
         banner={payload.preview && !payload.available ? <PreviewBanner payload={payload} /> : undefined}
         actions={
           isAdmin ? (
-            <Button variant="outline" size="sm" asChild>
-              <Link to={ROUTES.adminDocs}>
-                <PencilIcon />
-                <span className="hidden md:inline">Edit</span>
+            <Button variant="ghost" size="icon" className={BAR_ICON} asChild>
+              <Link to={ROUTES.adminDocs} aria-label="Edit" title="Edit">
+                <PencilIcon className="size-4" />
               </Link>
             </Button>
           ) : undefined
         }
       />
+      </div>
     )
   }
 
@@ -225,11 +227,8 @@ export default function DocsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 px-4 py-24">
-      <Skeleton className="h-12 w-2/3" />
-      <Skeleton className="h-6 w-full" />
-      <Skeleton className="h-6 w-5/6" />
-      <Skeleton className="mt-12 h-64 w-full" />
+    <div className="min-h-screen bg-background">
+      <LoadingLine />
     </div>
   )
 }

@@ -2,7 +2,7 @@ import * as React from "react";
 import { Link } from "react-router";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { RecentScans } from "@/components/dashboard/recent-scans";
-import { StatCardSkeleton } from "@/components/shared/loading-skeleton";
+import { LoadingLine } from "@/components/shared/page-load";
 import { fetchDashboardStats } from "@/lib/api/stats";
 import { formatNumber } from "@/lib/utils";
 import type { DashboardStats } from "@/lib/api-types/asset";
@@ -40,9 +40,7 @@ export default function DashboardPage() {
       {/* Stats Grid */}
       <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
         {isLoading ? (
-          Array.from({ length: 5 }).map((_, i) => (
-            <StatCardSkeleton key={i} />
-          ))
+          <LoadingLine />
         ) : stats ? (
           <>
             <StatCard

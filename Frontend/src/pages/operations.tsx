@@ -1,107 +1,49 @@
 import * as React from "react"
-import { Link } from "react-router"
-import {
-  ArrowRightIcon,
-  DownloadIcon,
-  EyeIcon,
-  FileTextIcon,
-  GlobeIcon,
-  PlusIcon,
-  SlidersHorizontalIcon,
-  ZapIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { Link, useSearchParams } from "react-router"
+import { ArrowRightIcon, FileTextIcon, LoaderIcon, SlidersHorizontalIcon, ZapIcon } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableHeader, TableRow } from "@/components/ui/table"
+import { ActionGroup } from "@/components/surface/action-group"
+import { HintButton } from "@/components/surface/hint-button"
+import { PageTabs } from "@/components/surface/page-tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { OptionSelect } from "@/components/surface/option-select"
-import {
-  EmptyState,
-  Notice,
-  PageHeader,
-  PageSkeleton,
-  PaginationBar,
-  Panel,
-  PanelHeader,
-  Pill,
-  ScanStatusPill,
-  ScopePill,
-  SeverityPill,
-  StatsStrip,
-  WorkflowPill,
-} from "@/components/surface/primitives"
+import { Notice, PageHeader, PaginationBar, Panel, PanelHeader, ScanStatusLabel, SeverityLabel, StatsStrip, WorkflowPill, EngineLabel, ScopePill } from "@/components/surface/primitives"
 import { Td, Th } from "@/components/surface/tables"
-import { DistributionBar } from "@/components/surface/distribution-bar"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { ScanReport } from "@/components/report/scan-report"
-import { exportFindingsCsv, exportReport } from "@/lib/exports"
-import { listReports, type ProductReport } from "@/lib/api/product"
+import { FactStrip, FindingsLead, ScanSummary, SeverityRows } from "@/components/surface/scan-summary"
+import { RecordTable, Stacked, type Column } from "@/components/surface/record-table"
+import { useKept } from "@/hooks/use-kept"
+import { useListControls } from "@/hooks/use-list-controls"
 import { assetById, findingsFor } from "@/lib/helpers"
 import { findingPath } from "@/lib/routes"
+import { isSevere } from "@/lib/issues"
 import { useSurface } from "@/lib/store"
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import type { Scan, SurfaceData } from "@/lib/types"
-import { cn } from "@/lib/utils"
-
-function WorkflowCard({
-  icon: Icon,
-  title,
-  description,
-  accent,
-  children,
-}: {
-  icon: LucideIcon
-  title: string
-  description: string
-  accent?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <Panel className={cn("p-6", accent && "border-t-2 border-t-brand")}>
-      <h3 className="flex items-center gap-2 text-lg font-semibold">
-        <Icon className="size-4 text-positive" />
-        {title}
-      </h3>
-      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{description}</p>
-      <div className="mt-6">{children}</div>
-    </Panel>
-  )
-}
+import type { Asset, Scan, SurfaceData } from "@/lib/types"
 
 /** Engine scan IDs are UUIDs; the first block is enough to tell rows apart. */
 const shortId = (id: string) => (id.length > 12 ? id.slice(0, 8) : id)
 
-const MODE_TONE: Record<string, "positive" | "info" | "warning"> = {
-  Autopilot: "positive",
-  Guided: "info",
-  "Deep scan": "warning",
-}
-
-function ModePill({ mode }: { mode: string }) {
-  return <Pill tone={MODE_TONE[mode] ?? "neutral"}>{mode}</Pill>
-}
+/** Assets a deep scan can still be run on. */
+const isDeepTarget = (a: Asset) => a.scope === "In scope" && !a.deepDone
 
 function DeepScanTargets() {
   const { data, startBatchDeep } = useSurface()
   const [selected, setSelected] = React.useState<Set<string>>(new Set())
   const [busy, setBusy] = React.useState(false)
+  const list = useListControls()
 
   const inScope = data.assets
-    .filter((a) => a.scope === "In scope" && !a.deepDone)
+    .filter(isDeepTarget)
     .sort((a, b) => findingsFor(data, b.id).length - findingsFor(data, a.id).length)
-  if (inScope.length === 0) return null
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -129,66 +71,63 @@ function DeepScanTargets() {
     }
   }
 
+  const hint = busy
+    ? "Starting the scan"
+    : inScope.length === 0
+      ? "No targets are waiting for a deep scan"
+      : selected.size === 0
+        ? "Tick at least one target to start"
+        : `Runs a deeper scan on ${selected.size === 1 ? "the ticked target" : `the ${selected.size} ticked targets`}`
+
+  const columns: Column<Asset>[] = [
+    {
+      header: "",
+      className: "w-[5%]",
+      cell: (a) => <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label={`Select ${a.host}`} />,
+    },
+    {
+      header: "Asset / subdomain",
+      className: "w-[31%]",
+      cell: (a) => <Stacked main={<span className="font-mono text-xs">{a.host}</span>} sub={`${a.classify} · ${a.provider}`} />,
+    },
+    { header: "Scope", className: "w-[13%]", cell: (a) => <ScopePill value={a.scope} /> },
+    { header: "Priority", className: "w-[12%]", cell: (a) => <SeverityLabel value={a.priority} /> },
+    { header: "Ports", className: "w-[8%] tabular-nums", cell: (a) => a.ports.length },
+    { header: "Endpoints", className: "w-[10%] tabular-nums", cell: (a) => a.endpoints.length },
+    { header: "Findings", className: "w-[9%] tabular-nums text-foreground", cell: (a) => findingsFor(data, a.id).length },
+    { header: "Last seen", className: "w-[12%] text-muted-foreground", cell: (a) => <span className="block truncate">{a.lastSeen || "-"}</span> },
+  ]
+
   return (
-    <Panel className="mb-5">
-      <PanelHeader
-        title="Deep scan targets"
-        description="In-scope assets ready for deep vulnerability assessment. Select targets and launch."
-      />
-      <div className="border-b px-4 py-2 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Checkbox
-            checked={selected.size === inScope.length && inScope.length > 0}
-            onCheckedChange={toggleAll}
-            aria-label="Select all"
-          />
-          <span className="text-xs text-muted-foreground">
-            {selected.size > 0 ? `${selected.size} of ${inScope.length} selected` : `${inScope.length} in-scope asset${inScope.length === 1 ? "" : "s"}`}
-          </span>
-        </div>
-        <Button size="sm" onClick={launch} disabled={selected.size === 0 || busy}>
-          {busy ? "Starting..." : <>Launch deep scan ({selected.size}) <ArrowRightIcon /></>}
-        </Button>
-      </div>
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <Th className="w-10" />
-            {["Host", "Scope", "Ports", "Endpoints", "Findings", "Priority", "Last seen"].map((c) => (
-              <Th key={c}>{c}</Th>
-            ))}
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {inScope.map((asset) => {
-            const findings = findingsFor(data, asset.id)
-            return (
-              <TableRow key={asset.id} className="cursor-pointer" onClick={() => toggle(asset.id)}>
-                <Td>
-                  <Checkbox
-                    checked={selected.has(asset.id)}
-                    onCheckedChange={() => toggle(asset.id)}
-                    aria-label={`Select ${asset.host}`}
-                  />
-                </Td>
-                <Td className="font-mono text-xs font-medium text-foreground">{asset.host}</Td>
-                <Td><ScopePill value={asset.scope} /></Td>
-                <Td className="tabular-nums">{asset.ports.length}</Td>
-                <Td className="tabular-nums">{asset.endpoints.length}</Td>
-                <Td className="tabular-nums">{findings.length}</Td>
-                <Td className="text-xs">{asset.priority}</Td>
-                <Td className="font-mono text-[11px]">{asset.lastSeen || "---"}</Td>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
-    </Panel>
+    <RecordTable
+      {...list.table}
+      rows={inScope.filter((a) => a.host.toLowerCase().includes(list.query))}
+      columns={columns}
+      rowKey={(a) => a.id}
+      noun={["target", "targets"]}
+      search={{ value: list.search, onChange: list.setSearch, placeholder: "Search hostname..." }}
+      filters={
+        inScope.length > 0 && (
+          <label className="flex cursor-pointer items-center gap-2 px-1 text-xs text-muted-foreground tabular-nums">
+            <Checkbox checked={selected.size === inScope.length} onCheckedChange={toggleAll} />
+            {selected.size > 0 ? `${selected.size} selected` : "Select all"}
+          </label>
+        )
+      }
+      action={
+        // The label never changes, so the button keeps its width and its place.
+        <HintButton className="ml-1" hint={hint} onClick={launch} disabled={selected.size === 0 || busy}>
+          Start deep scan {busy ? <LoaderIcon className="animate-spin" /> : <ArrowRightIcon />}
+        </HintButton>
+      }
+      onRowClick={(a) => toggle(a.id)}
+      rowClassName={(a) => (selected.has(a.id) ? "bg-primary/6 hover:bg-primary/8" : undefined)}
+    />
   )
 }
 
 function ScanSummaryDialog({
-  scan,
+  scan: picked,
   data,
   onClose,
 }: {
@@ -196,75 +135,52 @@ function ScanSummaryDialog({
   data: SurfaceData
   onClose: () => void
 }) {
+  const scan = useKept(picked ?? null)
   if (!scan) return null
   const findings = data.findings.filter((f) => {
     const asset = assetById(data, f.assetId)
     return asset?.root === scan.domain || asset?.host === scan.domain
   })
-  const bySev = { Critical: 0, High: 0, Medium: 0, Low: 0 } as Record<string, number>
-  for (const f of findings) bySev[f.severity] = (bySev[f.severity] ?? 0) + 1
+  const facts: [string, string][] = [
+    ["Assets", scan.assets.toLocaleString("en-US")],
+    ["Workflow", scan.mode],
+    ["Engine", scan.engine],
+  ]
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Scan summary</DialogTitle>
+    <Dialog open={!!picked} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="gap-0 p-0 sm:max-w-xl">
+        <DialogHeader className="border-b py-4 pr-14 pl-6">
+          <DialogTitle className="truncate font-mono">{scan.domain}</DialogTitle>
+          <DialogDescription>Scanned {scan.started}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            <div>
-              <div className="text-xs text-muted-foreground">Target</div>
-              <div className="font-mono font-medium">{scan.domain}</div>
-            </div>
-            <div>
-              <div className="text-xs text-muted-foreground">Engine</div>
-              <div>{scan.engine}</div>
-            </div>
-            <div>
-              <div className="text-xs text-muted-foreground">Mode</div>
-              <div>{scan.mode}</div>
-            </div>
-            <div>
-              <div className="text-xs text-muted-foreground">Started</div>
-              <div>{scan.started}</div>
-            </div>
-            <div>
-              <div className="text-xs text-muted-foreground">Assets found</div>
-              <div className="text-lg font-semibold">{scan.assets}</div>
-            </div>
-            <div>
-              <div className="text-xs text-muted-foreground">Total findings</div>
-              <div className="text-lg font-semibold">{findings.length}</div>
-            </div>
-          </div>
-          <div>
-            <div className="mb-2 text-xs font-semibold">Findings by severity</div>
-            <div className="flex gap-3">
-              {(["Critical", "High", "Medium", "Low"] as const).map((sev) => (
-                <div key={sev} className="flex items-center gap-1.5">
-                  <SeverityPill value={sev} />
-                  <span className="text-sm font-medium tabular-nums">{bySev[sev] ?? 0}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+        <div className="grid gap-x-8 gap-y-6 p-6 sm:grid-cols-[auto_minmax(0,1fr)]">
+          <FindingsLead severe={findings.filter(isSevere).length} total={findings.length} />
+          <SeverityRows findings={findings} />
         </div>
+        <FactStrip className="grid-cols-3" facts={facts} />
       </DialogContent>
     </Dialog>
   )
 }
 
+/** In this order no two neighbours in the bar look alike to a colour-blind reader. */
+const STATUS_GROUPS: { label: string; color: string; holds: Scan["status"][] }[] = [
+  { label: "Completed", color: "var(--positive)", holds: ["Completed"] },
+  { label: "Awaiting review", color: "var(--warning)", holds: ["Awaiting scope review"] },
+  { label: "Running", color: "var(--info)", holds: ["Running", "Queued"] },
+  { label: "Failed", color: "var(--negative)", holds: ["Failed", "Cancelled"] },
+]
+
 export function AssessmentsPage() {
-  const { live, sync, data, openModal, resumeScanReview, resumeScanProgress } = useSurface()
+  const { data, openModal, resumeScanReview, resumeScanProgress } = useSurface()
   const [opening, setOpening] = React.useState<string | null>(null)
   const [summaryId, setSummaryId] = React.useState<string | null>(null)
-  const [page, setPage] = React.useState(0)
-  const PAGE_SIZE = 50
-
-  const totalPages = Math.ceil(data.scans.length / PAGE_SIZE)
-  const pagedScans = data.scans.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
-
-  if (sync.loading) return <PageSkeleton />
+  const [params] = useSearchParams()
+  const [status, setStatus] = React.useState(() => params.get("status") ?? "All")
+  const [mode, setMode] = React.useState("All")
+  const [tab, setTab] = React.useState("history")
+  const list = useListControls(`${status}|${mode}`)
 
   const resume = async (id: string, open: (id: string) => Promise<string | null>) => {
     if (opening) return
@@ -274,121 +190,136 @@ export function AssessmentsPage() {
     if (error) toast.error(error)
   }
 
+  /** What pressing a row does, if anything. */
+  const actionFor = (s: Scan) => {
+    if (s.status === "Running" || s.status === "Queued") return { label: "View progress", hint: "Watch this scan work", run: () => void resume(s.id, resumeScanProgress) }
+    if (s.status === "Awaiting scope review") return { label: "Review scope", hint: "Choose which hosts to scan", run: () => void resume(s.id, resumeScanReview) }
+    if (s.status === "Completed") return { label: "View summary", hint: "What this scan found", run: () => setSummaryId(s.id) }
+    return null
+  }
+
+  const group = STATUS_GROUPS.find((g) => g.label === status)
+  const rows = data.scans.filter(
+    (s) =>
+      (!group || group.holds.includes(s.status)) &&
+      (mode === "All" || s.mode === mode) &&
+      `${s.domain} ${s.id}`.toLowerCase().includes(list.query),
+  )
+  const count = (holds: Scan["status"][]) => data.scans.filter((s) => holds.includes(s.status)).length
+
+  const columns: Column<Scan>[] = [
+    {
+      header: "Target",
+      className: "w-[22%]",
+      cell: (s) => <Stacked main={<span className="font-mono text-xs">{s.domain}</span>} sub={shortId(s.id)} mono title={s.id} />,
+    },
+    { header: "Engine", className: "w-[11%]", cell: (s) => <EngineLabel engine={s.engine} /> },
+    { header: "Workflow", className: "w-[10%] text-muted-foreground", cell: (s) => s.mode },
+    { header: "Status", className: "w-[16%]", cell: (s) => <ScanStatusLabel value={s.status} /> },
+    { header: "Assets", className: "w-[7%] tabular-nums text-foreground", cell: (s) => s.assets },
+    { header: "Findings", className: "w-[8%] tabular-nums text-foreground", cell: (s) => s.findings },
+    { header: "Started", className: "w-[12%] text-muted-foreground", cell: (s) => <span className="block truncate" title={s.started}>{s.started}</span> },
+    {
+      header: "",
+      className: "w-[14%] text-right",
+      cell: (s) => {
+        const action = actionFor(s)
+        if (!action) return null
+        return (
+          <HintButton hint={action.hint} size="sm" variant="outline" className="h-7 text-xs" disabled={opening === s.id} onClick={action.run}>
+            {opening === s.id ? "Loading..." : action.label}
+          </HintButton>
+        )
+      },
+    },
+  ]
+
   return (
     <>
       <PageHeader
         title="Assessments"
+        description="Every scan you have run, and what it found."
         actions={
-          <Button onClick={() => openModal({ type: "scan-new", mode: "Autopilot" })}>
-            <PlusIcon /> Start assessment
-          </Button>
+          <ActionGroup
+            label="New scan"
+            actions={[
+              {
+                label: "Guided",
+                icon: SlidersHorizontalIcon,
+                hint: "Pauses so you can review the scope",
+                onClick: () => openModal({ type: "scan-new", mode: "Guided" }),
+              },
+              {
+                label: "Autopilot",
+                icon: ZapIcon,
+                hint: "Runs from start to finish on its own",
+                onClick: () => openModal({ type: "scan-new", mode: "Autopilot" }),
+                main: true,
+              },
+            ]}
+          />
         }
       />
-      <DistributionBar
-        title="Assessment status"
-        totalLabel="assessments"
-        segments={[
-          { label: "Completed", count: data.scans.filter((s) => s.status === "Completed").length, color: "var(--positive)" },
-          { label: "Running", count: data.scans.filter((s) => s.status === "Running" || s.status === "Queued").length, color: "var(--info)" },
-          { label: "Awaiting review", count: data.scans.filter((s) => s.status === "Awaiting scope review").length, color: "var(--warning)" },
-          { label: "Failed", count: data.scans.filter((s) => s.status === "Failed" || s.status === "Cancelled").length, color: "var(--negative)" },
-        ]}
+      <ScanSummary
+        severe={data.findings.filter(isSevere).length}
+        total={data.findings.length}
+        statuses={STATUS_GROUPS.map((g) => ({ label: g.label, color: g.color, count: count(g.holds) }))}
+        status={status}
+        onStatus={(label) => {
+          setStatus(label === status ? "All" : label)
+          setTab("history")
+        }}
+        scans={data.scans}
+        onScan={(scan) => {
+          setStatus("All")
+          setMode("All")
+          list.setSearch(scan.domain)
+          setTab("history")
+        }}
       />
-      <div className="mb-5 grid gap-4 lg:grid-cols-2">
-        <WorkflowCard
-          accent
-          icon={ZapIcon}
-          title="Autopilot scan"
-          description="Enter a verified root domain. Tango handles discovery and authorised external attack surface assessment end-to-end."
-        >
-          <Button onClick={() => openModal({ type: "scan-new", mode: "Autopilot" })}>
-            Launch autopilot <ArrowRightIcon />
-          </Button>
-        </WorkflowCard>
-        <WorkflowCard
-          icon={SlidersHorizontalIcon}
-          title="Guided scan"
-          description="Discover first, curate the asset scope and priorities, then run Tango on the selected subdomains."
-        >
-          <Notice tone="neutral" className="mb-3 text-[11px]">
-            Guided scans run discovery first, then pause for you to review scope before launching the full assessment.
-          </Notice>
-          <Button variant="outline" onClick={() => openModal({ type: "scan-new", mode: "Guided" })}>
-            Launch guided scan <ArrowRightIcon />
-          </Button>
-        </WorkflowCard>
-      </div>
-      <DeepScanTargets />
-      <Panel>
-        <PanelHeader
-          title="Assessment history"
-          description={live ? "CTEM scans and their runs on your Tango engine, newest first" : "A unified timeline of Tango and Continuum assessments"}
+      <Tabs value={tab} onValueChange={setTab} className="gap-5">
+        <PageTabs
+          tabs={[
+            ["history", "Assessment history"],
+            ["targets", "Deep scan targets"],
+          ]}
         />
-        <Table className="min-w-[860px]">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              {["Run ID", "Workflow", "Target", "Engine", "Assets", "Findings", "Status", "Started", "Next"].map((c) => (
-                <Th key={c}>{c}</Th>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {data.scans.length === 0 && (
-              <TableRow>
-                <Td colSpan={9} className="py-10 text-center">
-                  No assessments yet. Start an autopilot or guided scan above.
-                </Td>
-              </TableRow>
-            )}
-            {pagedScans.map((s) => {
-              const inProgress = s.status === "Running" || s.status === "Queued"
-              const awaiting = s.status === "Awaiting scope review"
-              const completed = s.status === "Completed"
-              const open = inProgress ? resumeScanProgress : awaiting ? resumeScanReview : null
-              return (
-                <TableRow
-                  key={s.id}
-                  className={open || completed ? "cursor-pointer" : undefined}
-                  onClick={
-                    open ? () => resume(s.id, open)
-                    : completed ? () => setSummaryId(s.id)
-                    : undefined
-                  }
-                >
-                  <Td className="font-mono text-foreground" title={s.id}>
-                    {shortId(s.id)}
-                  </Td>
-                  <Td>
-                    <ModePill mode={s.mode} />
-                  </Td>
-                  <Td className="font-mono">{s.domain}</Td>
-                  <Td>{s.engine}</Td>
-                  <Td className="tabular-nums">{s.assets}</Td>
-                  <Td className="tabular-nums">{s.findings}</Td>
-                  <Td>
-                    <ScanStatusPill value={s.status} />
-                  </Td>
-                  <Td>{s.started}</Td>
-                  <Td>
-                    {open ? (
-                      <Button size="sm" variant="outline" disabled={opening === s.id}>
-                        {opening === s.id ? "Loading..." : awaiting ? "Review scope" : "View progress"}
-                      </Button>
-                    ) : completed ? (
-                      <Button size="sm" variant="outline">
-                        View summary
-                      </Button>
-                    ) : (
-                      "---"
-                    )}
-                  </Td>
-                </TableRow>
-              )
-            })}
-          </TableBody>
-        </Table>
-        <PaginationBar page={page} totalPages={totalPages} onPage={setPage} showing={pagedScans.length} total={data.scans.length} />
-      </Panel>
+        {/* Both stay mounted, so a search or a selection survives switching. */}
+        <TabsContent value="history" forceMount>
+          <RecordTable
+            {...list.table}
+            rows={rows}
+            columns={columns}
+            rowKey={(s) => s.id}
+            noun={["assessment", "assessments"]}
+            search={{ value: list.search, onChange: list.setSearch, placeholder: "Search target or run ID..." }}
+            filters={
+              <>
+                <OptionSelect
+                  value={status}
+                  onChange={setStatus}
+                  labelOnHover
+                  label="Filter by status"
+                  className="w-40"
+                  options={[{ value: "All", label: "All statuses" }, ...STATUS_GROUPS.map((g) => g.label)]}
+                />
+                <OptionSelect
+                  value={mode}
+                  onChange={setMode}
+                  labelOnHover
+                  label="Filter by workflow"
+                  className="w-36"
+                  options={[{ value: "All", label: "All workflows" }, ...new Set(data.scans.map((s) => s.mode))]}
+                />
+              </>
+            }
+            onRowClick={(s) => actionFor(s)?.run()}
+          />
+        </TabsContent>
+        <TabsContent value="targets" forceMount>
+          <DeepScanTargets />
+        </TabsContent>
+      </Tabs>
       <ScanSummaryDialog
         scan={data.scans.find((s) => s.id === summaryId)}
         data={data}
@@ -463,7 +394,7 @@ export function RemediationPage() {
                   <div className="font-mono text-[11px] text-quiet">{assetById(data, f.assetId)?.host ?? ""}</div>
                 </Td>
                 <Td>
-                  <SeverityPill value={f.severity} />
+                  <SeverityLabel value={f.severity} />
                 </Td>
                 <Td>{f.owner}</Td>
                 <Td className="font-mono">{f.due}</Td>
@@ -483,136 +414,6 @@ export function RemediationPage() {
         </Table>
         <PaginationBar page={page} totalPages={totalPages} onPage={setPage} showing={pagedQueue.length} total={queue.length} />
       </Panel>
-    </>
-  )
-}
-
-export function ReportsPage() {
-  const { live, data, report, setReport, openModal } = useSurface()
-  const [savedReports, setSavedReports] = React.useState<ProductReport[]>([])
-  React.useEffect(() => {
-    listReports({ limit: 50 })
-      .then((r) => setSavedReports(r.reports))
-      .catch(() => {})
-  }, [])
-
-  const scans = data.scans
-  const selectedId = report.type === "assessment" && scans.some((s) => s.id === report.target) ? report.target! : (scans[0]?.id ?? "")
-  const scan = scans.find((s) => s.id === selectedId)
-  const select = (id: string) => setReport("assessment", id)
-
-  return (
-    <>
-      <PageHeader
-        title="Reports"
-        actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline">
-                <DownloadIcon /> Export
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem
-                disabled={!scan}
-                onSelect={() => {
-                  if (!scan) return
-                  setReport("assessment", scan.id)
-                  openModal({ type: "report-preview" })
-                }}
-              >
-                <EyeIcon /> Preview scan report
-              </DropdownMenuItem>
-              <DropdownMenuItem disabled={!scan} onSelect={() => scan && exportReport(data, "assessment", scan.id)}>
-                <FileTextIcon /> Scan report (HTML)
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => exportReport(data, "organisation", null)}>
-                <GlobeIcon /> Organisation report (HTML)
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => exportFindingsCsv(data)}>
-                <DownloadIcon /> All findings (CSV)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        }
-      />
-      <StatsStrip
-        items={[
-          ["Assessments", scans.length],
-          ["Findings", data.findings.length],
-          ["Saved reports", savedReports.length],
-          ["Completed", scans.filter((s) => s.status === "Completed").length],
-        ]}
-      />
-
-      {scans.length === 0 ? (
-        <Panel>
-          <EmptyState title="No scans yet" description="Run an assessment and its report appears here." />
-        </Panel>
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]">
-          <div className="lg:hidden">
-            <OptionSelect
-              value={selectedId}
-              onChange={select}
-              label="Scan"
-              className="w-full"
-              options={scans.map((s) => ({ value: s.id, label: `${s.domain}, ${s.started}` }))}
-            />
-          </div>
-          <nav aria-label="Scans" className="hidden lg:block">
-            <ul className="sticky top-20 max-h-[calc(100vh-7rem)] space-y-0.5 overflow-y-auto pr-1">
-              {scans.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => select(s.id)}
-                    aria-current={s.id === selectedId}
-                    className={cn(
-                      "relative w-full rounded-md px-3 py-2.5 text-left transition-colors hover:bg-surface-2",
-                      s.id === selectedId && "bg-surface-2 before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-brand",
-                    )}
-                  >
-                    <span className="flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-xs font-medium text-foreground">{s.domain}</span>
-                      <ScanStatusPill value={s.status} />
-                    </span>
-                    <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                      {s.mode}, {s.started}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          {scan && <ScanReport data={data} scan={scan} live={live} />}
-        </div>
-      )}
-
-      {savedReports.length > 0 && (
-        <Panel className="mt-5">
-          <PanelHeader title="Generated reports" description="Reports saved to the server" />
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                {["Title", "Type", "Created"].map((c) => (
-                  <Th key={c}>{c}</Th>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {savedReports.map((r) => (
-                <TableRow key={r.uuid}>
-                  <Td className="font-medium text-foreground">{r.title}</Td>
-                  <Td className="capitalize">{r.report_type}</Td>
-                  <Td>{new Date(r.created_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</Td>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Panel>
-      )}
     </>
   )
 }
