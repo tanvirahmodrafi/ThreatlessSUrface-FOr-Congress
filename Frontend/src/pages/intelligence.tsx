@@ -2,13 +2,13 @@ import * as React from "react"
 import { Link, useNavigate, useParams } from "react-router"
 import { ArrowLeftIcon, ArrowRightIcon, ExternalLinkIcon } from "lucide-react"
 import { AlertTable } from "@/components/surface/alert-table"
-import { EmptyState, KeyValue, Notice, PageHeader, PageSkeleton, Panel, PanelHeader } from "@/components/surface/primitives"
+import { EmptyState, KeyValue, Notice, PageHeader, PageSkeleton, Panel, PanelHeader, SeverityPill } from "@/components/surface/primitives"
 import { OptionSelect } from "@/components/surface/option-select"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
-import { getAlert, getDigest, getEmailPreference, isFeatureDisabled, isNotFound, listAlerts, markAlert, setEmailPreference, type AlertDetail, type AlertItem } from "@/lib/api/intelligence"
+import { getAlert, getDigest, getEmailPreference, isFeatureDisabled, isNotFound, listAlerts, markAlert, setEmailPreference, type AlertDetail, type AlertItem, type AlertPage } from "@/lib/api/intelligence"
 import { ROUTES } from "@/lib/routes"
 import { useAlerts } from "@/hooks/use-alerts"
 import { useAuth } from "@/providers/auth-provider"
@@ -45,6 +45,7 @@ function metricSummary(value: unknown, includeSeverity = true): string | null {
 }
 
 function sourceLabel(source: string) {
+  if (source === "search") return "Web search · Unverified"
   return source.toLowerCase() === "cve" || source.toLowerCase() === "nvd" ? source.toUpperCase() : source
 }
 
@@ -140,14 +141,15 @@ function AlertDetailPage({ id }: { id: string }) {
           <div className="divide-y px-5">
             {detail.evidence.map((evidence, i) => {
               const href = safeEvidenceUrl(evidence.url)
+              const title = evidence.title || (href ? new URL(href).hostname : sourceLabel(evidence.source))
               return (
                 <article key={`${evidence.url}:${i}`} className="py-4">
                   <div className="min-w-0">
                     {href ? (
                       <a href={href} target="_blank" rel="noreferrer" className="text-sm font-medium text-foreground hover:underline [overflow-wrap:anywhere]">
-                        {evidence.title || evidence.source}<ExternalLinkIcon className="ml-1 inline size-3" />
+                        {title}<ExternalLinkIcon className="ml-1 inline size-3" />
                       </a>
-                    ) : <span className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{evidence.title || evidence.source}</span>}
+                    ) : <span className="text-sm font-medium text-foreground [overflow-wrap:anywhere]">{title}</span>}
                     <p className="mt-1 text-xs text-muted-foreground">{sourceLabel(evidence.source)} · {displayDate(evidence.date)}</p>
                   </div>
                   <p className="mt-2 text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">{evidence.excerpt}</p>
@@ -201,7 +203,7 @@ function AlertsListPage() {
   const [severity, setSeverity] = React.useState<(typeof SEVERITIES)[number]>("all")
   const [status, setStatus] = React.useState<(typeof STATUSES)[number]>("all")
   const [unreadOnly, setUnreadOnly] = React.useState(false)
-  const [page, setPage] = React.useState<{ items: AlertItem[]; unread: number; next: string | null } | null>(null)
+  const [page, setPage] = React.useState<AlertPage | null>(null)
   const [cursorStack, setCursorStack] = React.useState<string[]>([""])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<unknown>(null)
@@ -236,7 +238,7 @@ function AlertsListPage() {
       <PageHeader
         eyebrow="Threat intelligence"
         title="CVE alerts"
-        description="Public advisories and meaningful updates to published CVEs."
+        description={page?.day && page.counts ? `${page.counts.all} advisories published on ${page.day} · Dhaka time (UTC+6)` : "Public advisories and meaningful updates to published CVEs."}
         actions={<EmailPreference />}
       />
       {error && (
@@ -247,9 +249,25 @@ function AlertsListPage() {
           </span>
         </Notice>
       )}
+      {page?.counts && (
+        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+          {(["Critical", "High", "Medium", "Low"] as const).map((level) => (
+            <Button
+              key={level}
+              variant="outline"
+              aria-pressed={severity === level}
+              className="h-auto justify-between rounded-xl bg-card px-4 py-3 aria-pressed:border-primary"
+              onClick={() => reset(() => setSeverity(severity === level ? "all" : level))}
+            >
+              <SeverityPill value={level} />
+              <span className="text-2xl font-semibold tabular-nums">{page.counts?.[level] ?? 0}</span>
+            </Button>
+          ))}
+        </div>
+      )}
       <Panel>
         <PanelHeader
-          title="Advisory feed"
+          title={page?.day ? "Today’s advisories" : "Advisory feed"}
           description={page ? `${page.unread.toLocaleString()} unread` : "Latest published advisories"}
           action={
             <div className="flex flex-wrap items-center gap-2">

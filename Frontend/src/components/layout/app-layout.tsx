@@ -124,6 +124,20 @@ export function AppLayout() {
   // AuthProvider redirects to /login; render nothing until it does.
   if (!isAuthenticated) return null
 
+  if (document.querySelector('meta[name="tango-local-reader"]')) {
+    return (
+      <AlertsProvider>
+        <main className="mx-auto w-full max-w-6xl px-4 pt-8 pb-16 md:px-8">
+          <div className="mb-8 flex items-center justify-between border-b pb-4 text-sm">
+            <a className="font-semibold tracking-tight" href="/alerts">Threatless Surface</a>
+            <span className="text-xs text-muted-foreground">Local CVE dashboard</span>
+          </div>
+          <Outlet />
+        </main>
+      </AlertsProvider>
+    )
+  }
+
   const surface = isSurfaceRoute(pathname)
 
   return (

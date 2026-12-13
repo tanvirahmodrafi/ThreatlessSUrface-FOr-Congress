@@ -31,9 +31,11 @@ type Alert struct {
 	Pending   []string `json:"pending"`
 }
 type Page struct {
-	Items  []Alert `json:"items"`
-	Unread int     `json:"unread"`
-	Next   *string `json:"next"`
+	Day    string         `json:"day,omitempty"`
+	Counts map[string]int `json:"counts,omitempty"`
+	Items  []Alert        `json:"items"`
+	Unread int            `json:"unread"`
+	Next   *string        `json:"next"`
 }
 
 var ErrFilter = errors.New("invalid alert filters")
@@ -84,6 +86,11 @@ func (s *Service) Alerts(ctx context.Context, a Account, f Filter) (Page, error)
  LEFT JOIN intel_preferences p ON p.org=? AND p.account=? `
 	args := []any{a.Org, a.User, a.Org, a.User}
 	visible := "(c.state='PUBLISHED' OR original.id IS NOT NULL)"
+	if s.local && f.ID == "" && f.Digest == "" {
+		start := localDay(time.Now())
+		page.Day = time.Unix(start+6*3600, 0).UTC().Format(time.DateOnly)
+		visible += fmt.Sprintf(" AND c.published>=%d AND c.published<%d", start, start+86400)
+	}
 	unread := `(original.occurred>=COALESCE(p.active_from,?) AND latest.id>COALESCE(u.read_id,0))`
 	if a.User != "" {
 		if err := s.DB.NewRaw("SELECT COUNT(*)"+base+"WHERE "+visible+" AND "+unread, append(args, a.Since)...).Scan(ctx, &page.Unread); err != nil {
@@ -108,6 +115,21 @@ func (s *Service) Alerts(ctx context.Context, a Account, f Filter) (Page, error)
 		}
 		where = append(where, "c.id=?")
 		args = append(args, f.ID)
+	}
+	if page.Day != "" && a.User != "" {
+		var counts []struct {
+			Severity string
+			Total    int
+		}
+		err := s.DB.NewRaw("SELECT c.severity, COUNT(*) AS total FROM intel_cves c LEFT JOIN intel_events original ON original.cve=c.id AND original.kind='new' WHERE "+visible+" GROUP BY c.severity").Scan(ctx, &counts)
+		if err != nil {
+			return page, err
+		}
+		page.Counts = map[string]int{"all": 0}
+		for _, row := range counts {
+			page.Counts[row.Severity] = row.Total
+			page.Counts["all"] += row.Total
+		}
 	}
 	if f.Severity != "" {
 		switch f.Severity {

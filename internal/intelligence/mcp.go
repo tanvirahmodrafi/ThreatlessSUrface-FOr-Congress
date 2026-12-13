@@ -36,7 +36,20 @@ func MCP(origin, key string, client *http.Client) (*mcp.Server, error) {
 	if err != nil || !safeURL(origin) || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery || strings.Contains(origin, "#") || u.Path != "" && u.Path != "/" || u.RawPath != "" || strings.TrimSpace(key) == "" {
 		return nil, errors.New("configure TANGO_INTEL_ORIGIN (HTTPS origin) and TANGO_INTEL_READ_KEY")
 	}
-	base := "https://" + u.Host + "/tango/api/product/intelligence"
+	return mcpForAPI("https://"+u.Host, key, client)
+}
+
+// LocalMCP is restricted to the standalone reader's fixed loopback address.
+// Production MCP always requires the HTTPS origin validated above.
+func LocalMCP(key string) (*mcp.Server, error) {
+	if len(key) < 32 {
+		return nil, errors.New("missing local read key")
+	}
+	return mcpForAPI(LocalOrigin, key, &http.Client{Transport: &http.Transport{}})
+}
+
+func mcpForAPI(origin, key string, client *http.Client) (*mcp.Server, error) {
+	base := origin + "/tango/api/product/intelligence"
 	transport := *client
 	transport.Timeout = 10 * time.Second
 	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

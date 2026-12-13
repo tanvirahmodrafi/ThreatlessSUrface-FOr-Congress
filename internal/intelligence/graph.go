@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
+	"log"
 	"net/http"
 	"os"
 	"regexp"
@@ -26,10 +26,11 @@ type Graph struct {
 	dailyQueries                int
 }
 
-func FromEnv(db *bun.DB) (*Service, error) {
+func configuredSources(db *bun.DB, local bool) (*Service, error) {
 	s := NewService(db)
+	s.local = local
 	s.NVDKey = os.Getenv("TANGO_INTEL_NVD_KEY")
-	if os.Getenv("TANGO_INTEL_SEARCH_STORAGE_ALLOWED") == "true" {
+	if local || os.Getenv("TANGO_INTEL_SEARCH_STORAGE_ALLOWED") == "true" {
 		s.SearchURL = os.Getenv("TANGO_INTEL_SEARCH_URL")
 		s.SearchKey = os.Getenv("TANGO_INTEL_SEARCH_KEY")
 		s.DailySearch = 300
@@ -40,9 +41,19 @@ func FromEnv(db *bun.DB) (*Service, error) {
 			}
 			s.DailySearch = n
 		}
-		if !safeURL(s.SearchURL) || s.SearchKey == "" {
+		if local && os.Getenv("TANGO_INTEL_SEARCH_STORAGE_ALLOWED") != "true" {
+			s.SearchURL, s.SearchKey = githubAdvisoriesURL, ""
+		} else if !safeURL(s.SearchURL) || s.SearchKey == "" {
 			return nil, errors.New("configured search requires HTTPS URL and key")
 		}
+	}
+	return s, nil
+}
+
+func FromEnv(db *bun.DB) (*Service, error) {
+	s, err := configuredSources(db, false)
+	if err != nil {
+		return nil, err
 	}
 	uri := os.Getenv("TANGO_INTEL_NEO4J_URI")
 	if uri == "" {
@@ -72,23 +83,26 @@ func FromEnv(db *bun.DB) (*Service, error) {
 		}
 		return neo4j.NewDriver(uri, neo4j.BasicAuth(u, p, ""))
 	}
-	var err error
 	g.writer, err = open("TANGO_INTEL_NEO4J_")
 	if err != nil {
 		return nil, err
 	}
 	g.reader, err = open("TANGO_INTEL_NEO4J_READ_")
 	if err != nil {
-		g.writer.Close(context.Background())
-		return nil, err
+		return nil, errors.Join(err, g.writer.Close(context.Background()))
 	}
 	s.Graph = g
 	return s, nil
 }
 func (s *Service) Close(ctx context.Context) {
 	if s.Graph != nil {
-		s.Graph.reader.Close(ctx)
-		s.Graph.writer.Close(ctx)
+		err := s.Graph.reader.Close(ctx)
+		if s.Graph.writer != s.Graph.reader {
+			err = errors.Join(err, s.Graph.writer.Close(ctx))
+		}
+		if err != nil {
+			log.Printf("Close intelligence graph: %v", err)
+		}
 	}
 	s.Client.CloseIdleConnections()
 }

@@ -335,7 +335,7 @@ func searchFingerprint(r Record) string {
 	return "search:" + r.ID + ":en:v1:" + digest(data) + ":"
 }
 
-// Search uses a configured Brave-compatible endpoint with storage rights.
+// Search uses a configured Brave-compatible endpoint or the local advisory adapter.
 // Only the public identifier leaves the service. Never dereference result URLs.
 func (s *Service) search(ctx context.Context, j Job) error {
 	id := j.Payload
@@ -351,13 +351,43 @@ func (s *Service) search(ctx context.Context, j Job) error {
 		return finish(ctx, s.DB, j, nil)
 	}
 	now := time.Now().UTC()
+	if s.local && s.SearchURL == githubAdvisoriesURL {
+		// Keep some headroom for other local clients sharing the public GitHub quota.
+		if err := s.spend(ctx, "github-"+now.Format("15"), now, 24); err != nil {
+			var wait deferred
+			if errors.As(err, &wait) {
+				return deferred{now.Truncate(time.Hour).Add(time.Hour).Unix()}
+			}
+			return err
+		}
+	}
 	if err := s.spend(ctx, "search", now, s.DailySearch); err != nil {
 		return err
 	}
 	query := id + " vendor advisory fix mitigation"
+	u, _ := url.Parse(s.SearchURL)
+	var results []Evidence
+	if s.local && s.SearchURL == githubAdvisoriesURL {
+		query = "type=unreviewed&cve_id=" + id
+		results, err = s.searchGitHub(ctx, id)
+	} else {
+		results, err = s.searchWeb(ctx, query, r.Affected)
+	}
+	if err != nil {
+		return err
+	}
+	// An empty refresh must not erase previously cited results.
+	if len(results) == 0 && strings.HasPrefix(j.Key, "retry:") {
+		return finish(ctx, s.DB, j, nil)
+	}
+	return s.saveSearch(ctx, j, r, now, query, u.Hostname(), results)
+}
+
+func (s *Service) searchWeb(ctx context.Context, query string, affected []string) ([]Evidence, error) {
+	now := time.Now().UTC()
 	req, err := http.NewRequestWithContext(ctx, "GET", s.SearchURL, nil)
 	if err != nil {
-		return errInvalid
+		return nil, errInvalid
 	}
 	q := req.URL.Query()
 	q.Set("q", query)
@@ -368,7 +398,7 @@ func (s *Service) search(ctx context.Context, j Job) error {
 	req.Header.Set("X-Subscription-Token", s.SearchKey)
 	data, _, err := s.request(req, 2<<20)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var body struct {
 		Web struct {
@@ -376,7 +406,7 @@ func (s *Service) search(ctx context.Context, j Job) error {
 		}
 	}
 	if json.Unmarshal(data, &body) != nil {
-		return errInvalid
+		return nil, errInvalid
 	}
 	type ranked struct {
 		evidence Evidence
@@ -404,14 +434,19 @@ func (s *Service) search(ctx context.Context, j Job) error {
 		seen[u.String()] = true
 		ev := evidence("search", v.Title, u.String(), v.Description, stamp(now.Unix()))
 		ev.Rank = i + 1
-		rankedResults = append(rankedResults, ranked{evidence: ev, priority: searchPriority(u.Hostname(), r.Affected)})
+		rankedResults = append(rankedResults, ranked{evidence: ev, priority: searchPriority(u.Hostname(), affected)})
 	}
 	sort.SliceStable(rankedResults, func(i, j int) bool { return rankedResults[i].priority < rankedResults[j].priority })
 	var results []Evidence
 	for _, item := range rankedResults[:min(len(rankedResults), 5)] {
 		results = append(results, item.evidence)
 	}
-	observation, _ := json.Marshal(map[string]any{"query": query, "provider": req.URL.Hostname(), "retrieved": now.Unix(), "results": results})
+	return results, nil
+}
+
+func (s *Service) saveSearch(ctx context.Context, j Job, r Record, now time.Time, query, provider string, results []Evidence) error {
+	id := r.ID
+	observation, _ := json.Marshal(map[string]any{"query": query, "provider": provider, "retrieved": now.Unix(), "results": results})
 	return s.DB.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		latest, err := Get(ctx, tx, id)
 		if err != nil {

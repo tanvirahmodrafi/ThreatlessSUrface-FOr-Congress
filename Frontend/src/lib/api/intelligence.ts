@@ -14,7 +14,7 @@ export type AlertItem = {
   summary: string
   published: number
 }
-export type AlertPage = { items: AlertItem[]; unread: number; next: string | null }
+export type AlertPage = { day?: string; counts?: Record<string, number>; items: AlertItem[]; unread: number; next: string | null }
 export type AlertDetail = AlertItem & {
   affected: string[]
   remediation: string[]

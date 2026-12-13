@@ -23,6 +23,7 @@ const changesURL = "https://raw.githubusercontent.com/CVEProject/cvelistV5/main/
 const cveURL = "https://cveawg.mitre.org/api/cve/"
 
 type Service struct {
+	local                        bool
 	DB                           *bun.DB
 	Client                       *http.Client
 	Graph                        *Graph
@@ -371,6 +372,10 @@ func (s *Service) Run(ctx context.Context) {
 				}
 				if len(jobs) == 0 && stage != "discover" && stage != "changes" {
 					delay = 5 * time.Second
+				}
+				if stage == "graph" && len(jobs) > 0 && s.local {
+					// Drain a local backlog without a one-second wait per coalesced revision.
+					delay = 40 * time.Millisecond
 				}
 				timer.Reset(delay)
 			}
