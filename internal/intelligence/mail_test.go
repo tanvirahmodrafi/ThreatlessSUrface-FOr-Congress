@@ -21,6 +21,18 @@ import (
 	"github.com/uptrace/bun"
 )
 
+// An error closing a response after the provider acknowledged the message
+// must not cause the next worker attempt to send the same digest again.
+type receiptBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *receiptBody) Close() error {
+	b.closed = true
+	return io.ErrUnexpectedEOF
+}
+
 func TestMailReservationAndRetry(t *testing.T) {
 	ctx := context.Background()
 	db := testDB(t)
@@ -66,6 +78,7 @@ func TestMailReservationAndRetry(t *testing.T) {
 	require.Contains(t, attachError("org", "other"), "foreign key")
 	require.Contains(t, attachError("org", "u"), "unique")
 	attempts := 0
+	receipt := &receiptBody{Reader: strings.NewReader(`{"id":"receipt"}`)}
 	var frozen string
 	s.Client.Transport = testTransport(func(req *http.Request) (*http.Response, error) {
 		attempts++
@@ -84,11 +97,12 @@ func TestMailReservationAndRetry(t *testing.T) {
 			return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader(`{"error":"rate limited"}`))}, nil
 		}
 		require.Equal(t, frozen, string(data))
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"receipt"}`))}, nil
+		return &http.Response{StatusCode: 200, Body: receipt}, nil
 	})
 	var deferredErr deferred
 	require.ErrorAs(t, m.dispatch(ctx, job), &deferredErr)
 	require.NoError(t, m.dispatch(ctx, job))
+	require.True(t, receipt.closed)
 	require.NoError(t, m.dispatch(ctx, job))
 	require.Equal(t, 2, attempts)
 	require.NoError(t, m.reserve(ctx, user, now-100, now+3610))
@@ -197,6 +211,6 @@ func postSignedMailEvent(t *testing.T, m *Mailer, id, body string) {
 	req.Header.Set("svix-signature", "v1,"+base64.StdEncoding.EncodeToString(mac.Sum(nil)))
 	resp, err := app.Test(req)
 	require.NoError(t, err)
-	resp.Body.Close()
+	require.NoError(t, resp.Body.Close())
 	require.Equal(t, 204, resp.StatusCode)
 }

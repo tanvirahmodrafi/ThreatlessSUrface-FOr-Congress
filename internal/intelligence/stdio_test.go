@@ -59,7 +59,7 @@ func TestMCPStdio(t *testing.T) {
 	client := mcp.NewClient(&mcp.Implementation{Name: "fixture", Version: "1"}, nil)
 	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
 	require.NoError(t, err)
-	defer session.Close()
+	defer func() { require.NoError(t, session.Close()) }()
 	tools, err := session.ListTools(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, tools.Tools, 4)

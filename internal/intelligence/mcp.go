@@ -74,7 +74,7 @@ func mcpForAPI(origin, key string, client *http.Client) (*mcp.Server, error) {
 		if e != nil {
 			return nil, result{}, errors.New("intelligence API unavailable")
 		}
-		defer res.Body.Close()
+		defer closeResponse(res.Body)
 		if res.StatusCode != 200 {
 			if res.StatusCode == 404 {
 				return nil, result{Status: "unknown", Data: map[string]any{}}, nil

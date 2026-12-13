@@ -328,7 +328,7 @@ func (m *Mailer) dispatch(ctx context.Context, j Job) error {
 	if err != nil {
 		return state("held", "")
 	}
-	defer resp.Body.Close()
+	defer closeResponse(resp.Body)
 	if resp.StatusCode == 429 {
 		if err := state("retryable", ""); err != nil {
 			return err

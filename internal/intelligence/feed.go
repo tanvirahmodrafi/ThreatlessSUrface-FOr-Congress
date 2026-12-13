@@ -43,6 +43,14 @@ func NewService(db *bun.DB) *Service {
 	return &Service{DB: db, Client: &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 }
 
+// A cleanup failure must not turn an acknowledged delivery or a committed
+// checkpoint into a retry. Keep provider URLs and credentials out of logs.
+func closeResponse(body io.Closer) {
+	if err := body.Close(); err != nil {
+		log.Print("intelligence: could not close HTTP response body")
+	}
+}
+
 func (s *Service) open(req *http.Request) (*http.Response, error) {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "ThreatlessSurface-CVE/1.0")
@@ -53,7 +61,7 @@ func (s *Service) open(req *http.Request) (*http.Response, error) {
 	if resp.StatusCode == 200 || resp.StatusCode == 304 {
 		return resp, nil
 	}
-	defer resp.Body.Close()
+	defer closeResponse(resp.Body)
 
 	if resp.StatusCode == 429 || resp.StatusCode == 503 {
 		now := time.Now()
@@ -75,7 +83,7 @@ func (s *Service) request(req *http.Request, limit int64) ([]byte, http.Header, 
 	if err != nil {
 		return nil, nil, err
 	}
-	defer resp.Body.Close()
+	defer closeResponse(resp.Body)
 	if resp.StatusCode != 200 {
 		return nil, nil, errInvalid
 	}
@@ -195,7 +203,7 @@ func (s *Service) discover(ctx context.Context, j Job) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer closeResponse(resp.Body)
 	if resp.StatusCode == http.StatusNotModified {
 		if cp.Etag == "" || cp.Watermark == "" {
 			return errInvalid

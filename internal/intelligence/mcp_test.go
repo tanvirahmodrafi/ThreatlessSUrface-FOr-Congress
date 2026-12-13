@@ -2,6 +2,7 @@ package intelligence
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,23 +14,28 @@ import (
 func TestMCP(t *testing.T) {
 	api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-API-Key") != "test" {
-			http.Error(w, "forbidden", 403)
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
+		}
+		writeResponse := func(body string) {
+			if _, err := io.WriteString(w, body); err != nil {
+				t.Errorf("write MCP fixture response: %v", err)
+			}
 		}
 		switch r.URL.RequestURI() {
 		case "/tango/api/product/intelligence/cves/CVE-2099-1001":
-			w.Write([]byte(`{"id":"CVE-2099-1001","state":"PUBLISHED","updated":"2026-01-01T00:00:00Z","version":1,"evidence":[],"pending":[]}`))
+			writeResponse(`{"id":"CVE-2099-1001","state":"PUBLISHED","updated":"2026-01-01T00:00:00Z","version":1,"evidence":[],"pending":[]}`)
 		case "/tango/api/product/intelligence/cves?limit=20":
-			w.Write([]byte(`{"items":[],"next":null}`))
+			writeResponse(`{"items":[],"next":null}`)
 		case "/tango/api/product/intelligence/answer":
-			w.Write([]byte(`{"status":"insufficient_evidence","answer":"","evidence":[],"version":1,"state":"PUBLISHED","updated":"2026-01-01T00:00:00Z"}`))
+			writeResponse(`{"status":"insufficient_evidence","answer":"","evidence":[],"version":1,"state":"PUBLISHED","updated":"2026-01-01T00:00:00Z"}`)
 		case "/tango/api/product/intelligence/cves/CVE-2099-0002":
-			w.Write([]byte(`{"status":"surprise","private":"unexpected response"}`))
+			writeResponse(`{"status":"surprise","private":"unexpected response"}`)
 		case "/tango/api/product/intelligence/search":
 			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"status":"ok","evidence":[]}`))
+			writeResponse(`{"status":"ok","evidence":[]}`)
 		default:
-			http.Error(w, "bad", 400)
+			http.Error(w, "bad", http.StatusBadRequest)
 		}
 	}))
 	defer api.Close()
@@ -41,10 +47,10 @@ func TestMCP(t *testing.T) {
 	ctx := context.Background()
 	ss, err := srv.Connect(ctx, a, nil)
 	require.NoError(t, err)
-	defer ss.Close()
+	defer func() { require.NoError(t, ss.Close()) }()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, b, nil)
 	require.NoError(t, err)
-	defer cs.Close()
+	defer func() { require.NoError(t, cs.Close()) }()
 	list, err := cs.ListTools(ctx, nil)
 	require.NoError(t, err)
 	require.Len(t, list.Tools, 4)

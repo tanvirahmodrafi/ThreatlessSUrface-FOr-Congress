@@ -27,7 +27,11 @@ func testDB(t *testing.T) *bun.DB {
 		schema := "test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 		_, err := b.Exec("CREATE SCHEMA " + schema)
 		require.NoError(t, err)
-		t.Cleanup(func() { _, e := b.Exec("DROP SCHEMA " + schema + " CASCADE"); require.NoError(t, e); b.Close() })
+		t.Cleanup(func() {
+			defer func() { require.NoError(t, b.Close()) }()
+			_, e := b.Exec("DROP SCHEMA " + schema + " CASCADE")
+			require.NoError(t, e)
+		})
 		_, err = b.Exec("SET search_path TO " + schema)
 		require.NoError(t, err)
 	} else {
@@ -35,7 +39,7 @@ func testDB(t *testing.T) *bun.DB {
 		require.NoError(t, err)
 		db.SetMaxOpenConns(1)
 		b = bun.NewDB(db, sqlitedialect.New())
-		t.Cleanup(func() { b.Close() })
+		t.Cleanup(func() { require.NoError(t, b.Close()) })
 		_, err = b.Exec("PRAGMA foreign_keys=ON")
 		require.NoError(t, err)
 	}

@@ -47,7 +47,7 @@ func TestAlertRoutes(t *testing.T) {
 		req.Header.Set("Scope", scope)
 		resp, err := app.Test(req)
 		require.NoError(t, err)
-		defer resp.Body.Close()
+		defer func() { require.NoError(t, resp.Body.Close()) }()
 		data, err := io.ReadAll(resp.Body)
 		require.NoError(t, err)
 		require.Equal(t, want, resp.StatusCode, string(data))
@@ -108,7 +108,7 @@ func TestHistoricalImport(t *testing.T) {
 		req.Header.Set("Scope", tc.scope)
 		resp, err := app.Test(req)
 		require.NoError(t, err)
-		resp.Body.Close()
+		require.NoError(t, resp.Body.Close())
 		require.Equal(t, tc.status, resp.StatusCode)
 	}
 	require.Equal(t, 2, audits)
@@ -219,7 +219,7 @@ func testReceipt(t *testing.T, m *Mailer) {
 		req.Header.Set("svix-signature", signature)
 		resp, err := app.Test(req)
 		require.NoError(t, err)
-		resp.Body.Close()
+		require.NoError(t, resp.Body.Close())
 		if signature == "invalid" {
 			require.Equal(t, 401, resp.StatusCode)
 		} else {
@@ -238,7 +238,7 @@ func TestOpsWarning(t *testing.T) {
 	read := func() map[string]any {
 		resp, e := app.Test(httptest.NewRequest("GET", "/", nil))
 		require.NoError(t, e)
-		defer resp.Body.Close()
+		defer func() { require.NoError(t, resp.Body.Close()) }()
 		out := map[string]any{}
 		require.NoError(t, json.NewDecoder(resp.Body).Decode(&out))
 		return out

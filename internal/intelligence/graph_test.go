@@ -26,7 +26,7 @@ func TestGraphProjection(t *testing.T) {
 	defer cancel()
 	d, err := neo4j.NewDriver(uri, neo4j.NoAuth())
 	require.NoError(t, err)
-	defer d.Close(ctx)
+	defer func() { require.NoError(t, d.Close(ctx)) }()
 	query := func(q string) int64 {
 		rows, e := neo4j.ExecuteQuery(ctx, d, q, nil, neo4j.EagerResultTransformer)
 		require.NoError(t, e)
@@ -39,14 +39,20 @@ func TestGraphProjection(t *testing.T) {
 	s.Client.Transport = testTransport(func(req *http.Request) (*http.Response, error) {
 		requests++
 		var b struct{ Input []string }
-		require.NoError(t, json.NewDecoder(req.Body).Decode(&b))
+		if err := json.NewDecoder(req.Body).Decode(&b); err != nil {
+			t.Errorf("decode embedding request: %v", err)
+			return nil, err
+		}
 		data := []map[string]any{}
 		for i := range b.Input {
 			v := make([]float64, 1536)
 			v[0] = 1
 			data = append(data, map[string]any{"index": i, "embedding": v})
 		}
-		raw, _ := json.Marshal(map[string]any{"data": data})
+		raw, err := json.Marshal(map[string]any{"data": data})
+		if err != nil {
+			return nil, err
+		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(string(raw)))}, nil
 	})
 	id := "CVE-2099-1001"
@@ -67,7 +73,10 @@ func TestGraphProjection(t *testing.T) {
 		removeSource(&cur, "search")
 		ev := evidence("search", "Publisher", "https://publisher.example/fix", "Synthetic review", stamp(4))
 		cur.Evidence = append(cur.Evidence, ev)
-		observation, _ := json.Marshal(map[string]any{"provider": "test", "query": id, "retrieved": 4, "results": []Evidence{ev}})
+		observation, err := json.Marshal(map[string]any{"provider": "test", "query": id, "retrieved": 4, "results": []Evidence{ev}})
+		if err != nil {
+			return err
+		}
 		return save(ctx, tx, &cur, "search", "run", observation, false)
 	})
 	require.NoError(t, err)

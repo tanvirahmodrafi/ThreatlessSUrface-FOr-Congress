@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path"
@@ -15,7 +16,7 @@ import (
 
 // Recover from a trusted, complete cvelistV5 repository snapshot. Never extract
 // paths. Each record is independently replayable if interrupted mid-archive.
-func (s *Service) recoverSnapshot(ctx context.Context, file string) error {
+func (s *Service) recoverSnapshot(ctx context.Context, file string) (retErr error) {
 	cp, err := s.checkpoint(ctx, "cve", time.Now().Unix())
 	if err != nil {
 		return err
@@ -24,7 +25,7 @@ func (s *Service) recoverSnapshot(ctx context.Context, file string) error {
 	if err != nil {
 		return err
 	}
-	defer z.Close()
+	defer func() { retErr = errors.Join(retErr, z.Close()) }()
 	if len(z.File) > 1500000 {
 		return errInvalid
 	}
@@ -42,9 +43,12 @@ func (s *Service) recoverSnapshot(ctx context.Context, file string) error {
 		token, e := d.Token()
 		var head batch
 		ok := e == nil && token == json.Delim('[') && d.Decode(&head) == nil
-		stream.Close()
+		closeErr := stream.Close()
 		if !ok || prefix != "" || len(head.Error) > 0 {
-			return errInvalid
+			return errors.Join(errInvalid, closeErr)
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 		cutoff = head.FetchTime
 		prefix = path.Dir(f.Name) + "/"
@@ -104,9 +108,12 @@ func (s *Service) importRecords(ctx context.Context, cp checkpoint, cutoff time.
 			return err
 		}
 		data, err := io.ReadAll(io.LimitReader(stream, (4<<20)+1))
-		stream.Close()
+		closeErr := stream.Close()
 		if err != nil || len(data) > 4<<20 {
-			return errInvalid
+			return errors.Join(errInvalid, closeErr)
+		}
+		if closeErr != nil {
+			return closeErr
 		}
 		var header struct {
 			CVEMetadata struct{ CVEID, DateUpdated string }
