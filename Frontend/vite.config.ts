@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => {
   const proxy = { target: tangoServer, changeOrigin: true }
 
   return {
-    plugins: [react(), tailwindcss(), mock && mockApi()],
+    plugins: [react(), tailwindcss(), mock && mockApi(withLogin)],
     // Both can run at once, so they do not share a cache.
     cacheDir: withLogin ? 'node_modules/.vite-login' : undefined,
     resolve: {

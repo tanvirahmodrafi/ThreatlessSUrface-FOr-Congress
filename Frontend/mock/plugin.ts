@@ -836,14 +836,15 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString('utf8')
 }
 
-export function mockApi(): Plugin {
+/** `withLogin` starts signed out: opening /login always shows the sign-in page, and any password works. */
+export function mockApi(withLogin = false): Plugin {
   return {
     name: 'tango-mock-api',
     apply: 'serve',
     // A stored session makes the user known before the first render; without it,
     // refreshing an /admin page bounces to the overview.
     transformIndexHtml: () => [
-      { tag: 'script', children: "localStorage.tango_token ??= 'mock-token'", injectTo: 'head-prepend' },
+      { tag: 'script', children: withLogin ? "if (location.pathname === '/login') localStorage.removeItem('tango_token')" : "localStorage.tango_token ??= 'mock-token'", injectTo: 'head-prepend' },
     ],
     configureServer(server) {
       const routes = createRoutes()
