@@ -75,6 +75,12 @@ http.interceptors.response.use(
       if (msg.includes("api key")) {
         return Promise.reject(new Error(`${status || 0}:${message}`));
       }
+      // The engine answers a wrong current password with 401 too. That is a
+      // typo in a form, not an expired session, so it must not sign the user out.
+      const url = String(error?.config?.url ?? "");
+      if (url.endsWith("/product/change-password") && msg.includes("current password")) {
+        return Promise.reject(new Error(`${status || 0}:${message}`));
+      }
       localStorage.setItem("tango_force_logged_out", "true");
       localStorage.removeItem("tango_token");
       // A stale token on the public docs page must not bounce the visitor to

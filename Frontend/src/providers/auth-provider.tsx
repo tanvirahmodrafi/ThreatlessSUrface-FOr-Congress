@@ -4,6 +4,7 @@ import {
   login as apiLogin,
   getMe,
   logout as apiLogout,
+  changePassword as apiChangePassword,
   refreshToken,
   type ProductUser,
 } from "@/lib/api/auth";
@@ -17,6 +18,8 @@ interface AuthContextValue {
   mustChangePassword: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  /** Changes the signed-in user's password and clears a pending must-change. */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = React.createContext<AuthContextValue | undefined>(undefined);
@@ -137,6 +140,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     navigate("/login", { replace: true });
   }, [navigate]);
 
+  const changePassword = React.useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      await apiChangePassword(currentPassword, newPassword);
+      setMustChangePassword(false);
+      // The engine revokes the token the change was made with and sends no new
+      // one, so sign in again with the new password to stay signed in.
+      const email = user?.email;
+      try {
+        if (!email) throw new Error("No signed-in user");
+        const result = await apiLogin(email, newPassword);
+        localStorage.setItem("tango_token", result.token);
+        setToken(result.token);
+        setUser(await getMe());
+      } catch {
+        // The password did change; signing in again is all that is left.
+        localStorage.removeItem("tango_token");
+        setToken(null);
+        setUser(null);
+        navigate("/login", { replace: true });
+      }
+    },
+    [user?.email, navigate]
+  );
+
   React.useEffect(() => {
     if (!isLoading && DISABLE_AUTH && !user) {
       setUser({
@@ -163,6 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         mustChangePassword,
         login,
         logout,
+        changePassword,
       }}
     >
       {children}
