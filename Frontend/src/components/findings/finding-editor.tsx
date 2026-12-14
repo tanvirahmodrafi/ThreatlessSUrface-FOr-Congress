@@ -21,9 +21,19 @@ export function FindingEditor({ findings, onClose, onSaved }: { findings: Findin
         triage_owner: { label: "Owner", value: (f: Finding) => f.owner, options: ["Unassigned", ...owners] },
       }}
       onSave={async (rows, changes) => {
-        const ids = rows.map((f) => f.id)
-        if (ids.length > 1) for (let i = 0; i < ids.length; i += BATCH) await bulkTriageVulnerabilities(ids.slice(i, i + BATCH), changes)
-        else await triageVulnerability(ids[0], changes)
+        // The server triages one workspace at a time, by the engine's id within it.
+        const byWorkspace = new Map<string, string[]>()
+        for (const f of rows) {
+          if (!f.detail?.workspace || !f.detail.engineId) continue
+          const ids = byWorkspace.get(f.detail.workspace) ?? []
+          ids.push(String(f.detail.engineId))
+          byWorkspace.set(f.detail.workspace, ids)
+        }
+        if (byWorkspace.size === 0) throw new Error("These findings have no workspace to save them in")
+        for (const [workspace, ids] of byWorkspace) {
+          if (ids.length === 1) await triageVulnerability(ids[0], workspace, changes)
+          else for (let i = 0; i < ids.length; i += BATCH) await bulkTriageVulnerabilities(ids.slice(i, i + BATCH), workspace, changes)
+        }
         onSaved()
       }}
       onClose={onClose}

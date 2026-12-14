@@ -17,6 +17,7 @@ import { RecordTable, type Column } from "@/components/surface/record-table"
 import { FactStrip } from "@/components/surface/scan-summary"
 import { Segmented } from "@/components/surface/segmented"
 import { useLoad, usePage, usePageSize } from "@/hooks/use-load"
+import { readableError } from "@/lib/api/errors"
 import { fetchVulnerabilities, fetchVulnerabilityById, vulnToFinding } from "@/lib/api/vulnerabilities"
 import { dayNumber, dayText, shortDay } from "@/lib/days"
 import { download, isOpen } from "@/lib/helpers"
@@ -281,22 +282,40 @@ function RawData({ json }: { json: string }) {
 /** Hosts listed on the timeline, this one included. */
 const HOSTS = 5
 
-/** Pages built from the store link with "V-12-workspace"; the server knows the finding as 12. */
-const engineId = (id: string) => /^V-(\d+)-/.exec(id)?.[1] ?? id
-
-export function FindingPage() {
-  const id = engineId(useParams().id ?? "")
-  return <FindingDetails key={id} id={id} />
+/** Findings link as "V-12-workspace"; the server knows that finding as 12 in that workspace. A bare id still works. */
+function parseFindingRef(ref: string): { id: string; workspace?: string } {
+  const m = /^V-(\d+)-(.+)$/.exec(ref)
+  return m ? { id: m[1], workspace: m[2] } : { id: ref }
 }
 
-function FindingDetails({ id }: { id: string }) {
+export function FindingPage() {
+  const ref = useParams().id ?? ""
+  return <FindingDetails key={ref} {...parseFindingRef(ref)} />
+}
+
+function FindingDetails({ id, workspace }: { id: string; workspace?: string }) {
   const { allData, openModal, setReport } = useSurface()
-  const load = React.useCallback(() => fetchVulnerabilityById(id).then((v) => (v ? vulnToFinding(v) : null)), [id])
-  const { data: finding, loading, reload } = useLoad(load)
+  const load = React.useCallback(
+    () => fetchVulnerabilityById(id, workspace).then((v) => (v ? vulnToFinding(v) : null)),
+    [id, workspace],
+  )
+  const { data: finding, error, loading, reload } = useLoad(load)
   const [editing, setEditing] = React.useState<Finding[] | null>(null)
 
   if (!finding) {
     if (loading) return <LoadingLine />
+    if (error)
+      return (
+        <Panel>
+          <EmptyState title="Could not load this finding" description={readableError(error)} />
+          <div className="flex justify-center gap-2 pb-10">
+            <BackLink to={ROUTES.findings} label="Findings" />
+            <HintButton variant="outline" hint="Ask the engine again" onClick={reload}>
+              Try again
+            </HintButton>
+          </div>
+        </Panel>
+      )
     return (
       <Panel>
         <EmptyState title="Finding not found" description="It may have been removed, or belong to another organization." />
@@ -413,7 +432,7 @@ function FindingDetails({ id }: { id: string }) {
               <KeyValue label="Found by" value={finding.source} />
               <KeyValue label="Rule" value={detail?.info || "-"} mono />
               <KeyValue label="Workspace" value={detail?.workspace || "-"} mono />
-              <KeyValue label="Finding ID" value={finding.id} mono />
+              <KeyValue label="Finding ID" value={finding.detail?.engineId ? String(finding.detail.engineId) : finding.id} mono />
               {!!detail?.tags.length && (
                 <KeyValue
                   label="Tags"

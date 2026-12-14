@@ -160,9 +160,16 @@ export async function fetchVulnerabilitySummary(
   };
 }
 
-export async function fetchVulnerabilityById(id: string): Promise<Vulnerability | null> {
+/**
+ * One finding by its engine id. Pass the workspace too: with a database per
+ * workspace, ids restart in each one, so an id alone can match another
+ * workspace's finding.
+ */
+export async function fetchVulnerabilityById(id: string, workspace?: string): Promise<Vulnerability | null> {
   try {
-    const res = await http.get(`${API_PREFIX}/vulnerabilities/${id}`);
+    const res = await http.get(`${API_PREFIX}/vulnerabilities/${encodeURIComponent(id)}`, {
+      params: workspace ? { workspace } : undefined,
+    });
     const v = res.data?.data;
     if (!v) return null;
 
@@ -187,8 +194,10 @@ export async function fetchVulnerabilityById(id: string): Promise<Vulnerability 
       createdAt: v.created_at ? new Date(v.created_at) : new Date(),
       updatedAt: v.updated_at ? new Date(v.updated_at) : new Date(),
     };
-  } catch {
-    return null;
+  } catch (err) {
+    // Only a missing finding is "not found"; a rate limit or an outage must not look like one.
+    if (err instanceof Error && err.message.startsWith("404:")) return null;
+    throw err;
   }
 }
 
@@ -243,7 +252,9 @@ export function vulnToFinding(v: Vulnerability): Finding {
   const firstSeen = v.createdAt instanceof Date ? v.createdAt.toISOString().slice(0, 10) : "";
 
   return {
-    id: v.id,
+    // The same "V-<id>-<workspace>" id the store uses: engine ids are only
+    // unique within a workspace, and triage needs the workspace to reach the server.
+    id: v.workspace ? `V-${v.id}-${v.workspace}` : v.id,
     assetId: host || v.assetValue,
     title: v.vulnTitle || v.vulnInfo || "Untitled finding",
     severity,

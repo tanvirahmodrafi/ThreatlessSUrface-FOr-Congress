@@ -262,8 +262,9 @@ export async function triageAsset(id: string, data: Record<string, unknown>): Pr
   await http.put(`${API_PREFIX}/product/assets/${encodeURIComponent(id)}/triage`, data)
 }
 
-export async function triageVulnerability(id: string, data: Record<string, unknown>): Promise<void> {
-  await http.put(`${API_PREFIX}/product/vulnerabilities/${encodeURIComponent(id)}/triage`, data)
+/** The server needs the workspace: finding ids are only unique within one. */
+export async function triageVulnerability(id: string, workspace: string, data: Record<string, unknown>): Promise<void> {
+  await http.put(`${API_PREFIX}/product/vulnerabilities/${encodeURIComponent(id)}/triage`, data, { params: { workspace } })
 }
 
 export async function bulkTriageAssets(assetIds: string[], data: Record<string, unknown>): Promise<void> {
@@ -273,9 +274,11 @@ export async function bulkTriageAssets(assetIds: string[], data: Record<string, 
   })
 }
 
-export async function bulkTriageVulnerabilities(vulnIds: string[], data: Record<string, unknown>): Promise<void> {
-  await http.post(`${API_PREFIX}/product/vulnerabilities/bulk-triage`, {
-    vuln_ids: vulnIds.map(Number),
-    ...data,
-  })
+/** Every id must belong to `workspace`; the server reads them from that workspace's database. */
+export async function bulkTriageVulnerabilities(vulnIds: string[], workspace: string, data: Record<string, unknown>): Promise<void> {
+  await http.post(
+    `${API_PREFIX}/product/vulnerabilities/bulk-triage`,
+    { vuln_ids: vulnIds.map(Number), ...data },
+    { params: { workspace } },
+  )
 }
