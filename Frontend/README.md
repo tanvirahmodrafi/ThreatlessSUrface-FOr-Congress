@@ -64,12 +64,12 @@ picks live or demo data once at start-up.
   open finding). Data refreshes every 30 seconds while the tab is visible, when
   the active org changes, and after every action.
 - **Scans.** A CTEM scan record on the engine is bookkeeping only; nothing
-  server-side runs it. The UI creates the record, starts the matching flow and
-  links the run: Autopilot runs `ctem`; Guided runs `ctem-discovery`, waits for
-  scope review (`POST /scans/:id/scope`), uploads the approved host list and runs
-  `ctem-easm` on it; Deep scan runs `ctem-deep-scan` on one host. Progress comes
-  from polling the run every 3 seconds. Scans started from the CLI with a
-  `ctem*` flow appear in the history too.
+  server-side runs it. The UI creates the record, starts the matching flow
+  (`FLOWS` in `lib/live/engine.ts`) and links the run: Autopilot runs `general`;
+  Guided runs `domain-lite`, waits for scope review (`POST /scans/:id/scope`),
+  uploads the approved host list and runs `domain-list-recon` on it; Deep scan
+  runs `url` on one host. Progress comes from polling the run every 3 seconds.
+  Runs of these flows started from the CLI appear in the history too.
 - **Auth profiles** are created, edited, tested and deleted on the engine, which
   encrypts the credentials (needs `server.jwt.secret_signing_key`). Role and
   verification endpoint ride along as `role:` / `endpoint:` tags. The engine's
