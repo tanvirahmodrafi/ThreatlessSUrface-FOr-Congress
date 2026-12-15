@@ -3,8 +3,10 @@
 import * as React from "react"
 import { useNavigate } from "react-router"
 import { ArrowRightIcon } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Notice } from "@/components/surface/primitives"
+import { cancelScan } from "@/lib/api/runs"
 import { assetById, findingsFor } from "@/lib/helpers"
 import { assetPath, ROUTES } from "@/lib/routes"
 import { DEEP_LABELS, DEEP_PHASES } from "@/lib/seed"
@@ -21,6 +23,7 @@ export function DeepProgress({ toBackground }: { toBackground: () => void }) {
   const failed = run && (run.status === "failed" || run.status === "cancelled")
   const complete = !!run && !deep.running && !failed
   const [held, setHeld] = React.useState(complete)
+  const [cancelling, setCancelling] = React.useState(false)
   React.useEffect(() => {
     if (!complete) return
     const timer = setTimeout(() => setHeld(true), DONE_HOLD_MS)
@@ -32,6 +35,15 @@ export function DeepProgress({ toBackground }: { toBackground: () => void }) {
   const go = (to: string) => {
     closeModal()
     navigate(to)
+  }
+
+  // A deep scan can run for hours; the run poller notices the cancellation and stops tracking it.
+  async function handleCancel() {
+    if (!run?.runUuid) return
+    setCancelling(true)
+    const ok = await cancelScan(run.runUuid)
+    setCancelling(false)
+    toast[ok ? "success" : "error"](ok ? "Deep scan cancelled" : "Failed to cancel the deep scan")
   }
 
   return (
@@ -53,7 +65,15 @@ export function DeepProgress({ toBackground }: { toBackground: () => void }) {
             Close
           </Button>
         ) : (
-          <Button onClick={toBackground}>Run in background</Button>
+          <>
+            {run?.runUuid && (
+              // Away from the other button, so it is never pressed by accident.
+              <Button variant="ghost" className="mr-auto text-negative hover:text-negative" onClick={handleCancel} disabled={cancelling}>
+                {cancelling ? "Cancelling…" : "Cancel scan"}
+              </Button>
+            )}
+            <Button onClick={toBackground}>Run in background</Button>
+          </>
         )
       }
     >
