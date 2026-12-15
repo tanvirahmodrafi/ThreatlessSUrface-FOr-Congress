@@ -37,3 +37,6 @@ test-results.xml
 .vscode/
 .claude/
 .agents/
+
+# Python threat-intel service; ships as its own Dokploy service.
+surveillance_mcp/

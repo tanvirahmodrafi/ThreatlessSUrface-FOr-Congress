@@ -1,0 +1,353 @@
+{
+ "https://news-web.php.net/php.announce/430": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": null,
+  "affected_versions": "PHP 8.2 (prior to 8.2.20)",
+  "fixed_versions": "8.2.20",
+  "platform": null,
+  "bug_class": null,
+  "exploited_in_wild": false,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-4577",
+   "CVE-2024-5458",
+   "CVE-2024-5585"
+  ],
+  "headline": "PHP 8.2.20 security release addresses three CVEs"
+ },
+ "https://www.bleepingcomputer.com/news/security/php-fixes-critical-rce-flaw-impacting-all-versions-for-windows/": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "5.x, 7.x, 8.0, 8.1, 8.2, 8.3 (all versions for Windows)",
+  "fixed_versions": "PHP 8.3.8, PHP 8.2.20, PHP 8.1.29",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": true,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI mode RCE via character encoding bypass on Windows"
+ },
+ "https://www.zend.com/php-security-center/CVE-2024-4577": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "PHP-CGI",
+  "affected_versions": "5.6.0-7.1.33, 7.2.0-7.2.34, 7.3.0-7.3.33, 7.4.0-7.4.33, 8.0.0-8.0.30, 8.1.0-8.1.28, 8.2.0-8.2.19, 8.3.0-8.3.7",
+  "fixed_versions": "7.2 (patched), 7.3 (patched), 7.4 (patched), 8.0 (patched), 8.1 (patched), 8.2 (patched), 8.3 (patched)",
+  "platform": "windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": false,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP-CGI argument injection via Windows code page best-fit behavior"
+ },
+ "https://github.com/php/php-src/security/advisories/GHSA-w8qr-v226-r27w": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "filter_var (FILTER_VALIDATE_URL)",
+  "affected_versions": "7.3.27-7.3.33, 7.4.15-7.4.33, 8.0.2-8.0.30, 8.1.0-8.1.28, 8.2.0-8.2.19, 8.3.0-8.3.7",
+  "fixed_versions": "8.1.29, 8.2.20, 8.3.8",
+  "platform": null,
+  "bug_class": "auth_bypass",
+  "exploited_in_wild": false,
+  "poc_available": true,
+  "cve_ids": [],
+  "headline": "Filter bypass in filter_var FILTER_VALIDATE_URL with IPv6 hosts"
+ },
+ "https://www.openwall.com/lists/oss-security/2024/06/07/1": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "PHP-CGI, filter_var, proc_open, openssl_private_decrypt",
+  "affected_versions": "8.3.7 and earlier, 8.2.19 and earlier, 8.1.28 and earlier",
+  "fixed_versions": "8.3.8, 8.2.20, 8.1.29",
+  "platform": null,
+  "bug_class": "command_injection",
+  "exploited_in_wild": false,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-4577",
+   "CVE-2024-5458",
+   "CVE-2024-5585"
+  ],
+  "headline": "PHP security releases fix argument injection and filter bypass vulnerabilities"
+ },
+ "https://devco.re/blog/2024/06/06/security-alert-cve-2024-4577-php-cgi-argument-injection-vulnerability-en/": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "PHP 8.3 < 8.3.8, PHP 8.2 < 8.2.20, PHP 8.1 < 8.1.29 on Windows",
+  "fixed_versions": "PHP 8.3.8, PHP 8.2.20, PHP 8.1.29",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": false,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI argument injection vulnerability allows remote code execution on Windows"
+ },
+ "https://www.tenable.com/blog/cve-2024-4577-proof-of-concept-available-for-php-cgi-argument-injection-vulnerability": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "PHP versions prior to 8.1.29, 8.2.20, and 8.3.8",
+  "fixed_versions": "8.1.29, 8.2.20, 8.3.8",
+  "platform": "windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP-CGI argument injection vulnerability allows remote code execution"
+ },
+ "https://github.com/php/php-src/security/advisories/GHSA-hh26-4ppw-5864": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "OpenSSL RSA decryption",
+  "affected_versions": "8.2.12",
+  "fixed_versions": "None",
+  "platform": null,
+  "bug_class": "info_disclosure",
+  "exploited_in_wild": false,
+  "poc_available": true,
+  "cve_ids": [],
+  "headline": "PHP vulnerable to Marvin Attack timing side-channel in RSA decryption"
+ },
+ "https://thehackernews.com/2024/06/new-php-vulnerability-exposes-windows.html?m=1": {
+  "relevant": false,
+  "vendor": null,
+  "product": null,
+  "component": null,
+  "affected_versions": null,
+  "fixed_versions": null,
+  "platform": null,
+  "bug_class": null,
+  "exploited_in_wild": false,
+  "poc_available": false,
+  "cve_ids": [],
+  "headline": ""
+ },
+ "https://www.zend.com/php-security-center/CVE-2024-5458": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "filter_var FILTER_VALIDATE_URL",
+  "affected_versions": "7.2.0-7.2.34, 7.3.0-7.3.33, 7.4.0-7.4.33, 8.0.0-8.0.30, 8.1.0-8.1.28, 8.2.0-8.2.19, 8.3.0-8.3.7",
+  "fixed_versions": "ZendPHP 7.2, 7.3, 7.4, 8.0, 8.1, 8.2, 8.3; ZendServer 2021.3.5",
+  "platform": null,
+  "bug_class": "auth_bypass",
+  "exploited_in_wild": false,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-5458"
+  ],
+  "headline": "Filter bypass in filter_var FILTER_VALIDATE_URL function"
+ },
+ "https://arstechnica.com/security/2024/06/php-vulnerability-allows-attackers-to-run-malicious-code-on-windows-servers/": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "PHP running in CGI mode on Windows",
+  "fixed_versions": "not specified in article",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI mode on Windows allows remote code execution via argument injection"
+ },
+ "https://labs.watchtowr.com/no-way-php-strikes-again-cve-2024-4577/": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "Windows-based PHP installations in CGI mode with Chinese (simplified/traditional) or Japanese locales",
+  "fixed_versions": "latest version of PHP",
+  "platform": "windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": false,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI command injection via unicode soft hyphen character on Windows"
+ },
+ "https://isc.sans.edu/diary/30994": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "currently supported versions (specific versions not stated)",
+  "fixed_versions": "updated versions released last week (specific versions not stated)",
+  "platform": "Windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI mode command injection via soft hyphen bypass in Windows"
+ },
+ "https://www.csa.gov.sg/alerts-and-advisories/alerts/al-2024-067/": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "all PHP versions on Windows",
+  "fixed_versions": "latest versions",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "Critical CGI argument injection vulnerability in PHP on Windows"
+ },
+ "https://github.com/advisories/GHSA-vxpp-6299-mxw3": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "8.1.* before 8.1.29, 8.2.* before 8.2.20, 8.3.* before 8.3.8",
+  "fixed_versions": "8.1.29, 8.2.20, 8.3.8",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI argument injection allows remote code execution on Windows"
+ },
+ "https://sploitus.com/exploit?id=MSF%3AEXPLOIT-WINDOWS-HTTP-PHP_CGI_ARG_INJECTION_RCE_CVE_2024_4577-": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "PHP < 8.1.29, 8.2.20, 8.3.8",
+  "fixed_versions": "PHP 8.1.29, 8.2.20, 8.3.8",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": false,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI argument injection allows remote code execution"
+ },
+ "https://kizureina.github.io/2024/06/08/Analysis-of-CVE-2024-4577/": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "Multiple versions on Windows systems with Chinese/Japanese/Japanese code pages",
+  "fixed_versions": null,
+  "platform": "Windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": false,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577",
+   "CVE-2012-1823"
+  ],
+  "headline": "PHP-CGI command injection via character encoding bypass on Windows"
+ },
+ "https://cve.circl.lu/cve/CVE-2024-4577": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "8.1.* before 8.1.29, 8.2.* before 8.2.20, 8.3.* before 8.3.8",
+  "fixed_versions": "8.1.29, 8.2.20, 8.3.8",
+  "platform": "windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "Argument injection in PHP-CGI on Windows allows arbitrary code execution"
+ },
+ "https://phpwarden.io/advisories/CVE-2024-4577": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "8.1 before 8.1.29, 8.2 before 8.2.20, 8.3 before 8.3.8",
+  "fixed_versions": "8.1.29, 8.2.20, 8.3.8",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": true,
+  "poc_available": false,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP-CGI argument injection to RCE on Windows via Best-Fit encoding"
+ },
+ "https://www.secpod.com/learn/security-research/phps-back-at-it-new-rce-flaw-discovered-in-windows-versions": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "PHP 8.3.x before 8.3.8, PHP 8.2.x before 8.2.20, PHP 8.1.x before 8.1.29, and all releases post 5.x",
+  "fixed_versions": "PHP 8.3.8, PHP 8.2.20, PHP 8.1.29",
+  "platform": "windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP-CGI RCE via Unicode soft hyphen character injection on Windows"
+ },
+ "https://skopnix.com/cve/CVE-2024-4577": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": "CGI",
+  "affected_versions": "8.1.* before 8.1.29, 8.2.* before 8.2.20, 8.3.* before 8.3.8",
+  "fixed_versions": "8.1.29, 8.2.20, 8.3.8",
+  "platform": "windows",
+  "bug_class": "rce",
+  "exploited_in_wild": true,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-4577"
+  ],
+  "headline": "PHP CGI on Windows allows RCE via character misinterpretation"
+ },
+ "https://github.com/php/php-src/security/advisories/GHSA-9fcc-425m-g385": {
+  "relevant": true,
+  "vendor": "PHP Group",
+  "product": "PHP",
+  "component": null,
+  "affected_versions": "8.3.6",
+  "fixed_versions": "8.1.29, 8.2.20, 8.3.8",
+  "platform": "windows",
+  "bug_class": "command_injection",
+  "exploited_in_wild": false,
+  "poc_available": true,
+  "cve_ids": [
+   "CVE-2024-1874"
+  ],
+  "headline": "Command injection bypass on Windows via proc_open arguments"
+ }
+}

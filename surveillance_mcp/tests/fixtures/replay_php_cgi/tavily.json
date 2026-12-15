@@ -1,0 +1,74 @@
+{
+ "query": "PHP CGI vulnerability Windows",
+ "follow_up_questions": null,
+ "answer": null,
+ "images": [],
+ "results": [
+  {
+   "url": "https://www.sentinelone.com/vulnerability-database/cve-2024-4577",
+   "title": "CVE-2024-4577: PHP CGI on Windows RCE Vulnerability",
+   "content": "In PHP versions 8.1. before 8.1.29, 8.2. before 8.2.20, 8.3. before 8.3.8, when using Apache and PHP-CGI on Windows, if the system is set up to use certain code pages, Windows may use \"Best-Fit\" behavior to replace characters in command line given to Win32 API functions. PHP CGI module may misinterpret those characters as PHP options, which may allow a malicious user to pass options to PHP binary being run, and thus reveal the source code of scripts, run arbitrary PHP code on the server, etc. [...] The vulnerability lies in the PHP CGI mode on Windows when configured to use specific code pages. This results in improper character interpretation by the Win32 API, which can be exploited by attackers to execute arbitrary PHP code or expose source code by passing unintended options to the PHP binary.\n\n### Root Cause\n\nThe root cause of the vulnerability is the \"Best-Fit\" mapping behavior in the Windows Win32 API that leads to misinterpretation of command-line arguments in PHP-CGI. [...] ### Monitoring Recommendations\n\nImplement logging for 400 and 500 HTTP status codes and monitor for deviations in traffic to PHP-CGI endpoints. Using SentinelOne\u2019s runtime behavior analysis helps detect unexpected PHP process behaviors indicative of exploitation.\n\n## How to Mitigate CVE-2024-4577\n\n### Immediate Actions Required\n\n- Disable \"Best-Fit\" mapping in the Windows configuration\n- Restrict access to PHP binaries\n- Immediately apply available patches from PHP\n\n### Patch Information",
+   "score": 0.8546422,
+   "raw_content": null,
+   "id": "1e933c-00"
+  },
+  {
+   "url": "https://mallory.ai/vulnerabilities/CVE-2024-4577",
+   "title": "PHP-CGI Argument Injection on Windows (CVE-2024-4577) | Mallory",
+   "content": "CVE-2024-4577 is an argument-injection vulnerability affecting PHP-CGI deployed with Apache on Windows under certain system code-page configurations. Windows Best-Fit character conversion can transform attacker-controlled characters in HTTP query strings into characters interpreted by PHP-CGI as command-line options. An unauthenticated remote attacker can inject PHP options to disclose script source code or execute arbitrary PHP code. Affected supported branches at disclosure were PHP 8.1 [...] CVE-2024-4577-RCE-ATTACKThis repository provides a proof-of-concept (PoC) and operational exploit for CVE-2024-4577, a critical remote code execution vulnerability affecting PHP (versions 8.1.x &lt; 8.1.29, 8.2.x &lt; 8.2.20, 8.3.x &lt; 8.3.8) when run as CGI on Windows (commonly with Apache, e.g., XAMPP). The main exploit script (CVEs-2024-4577.py) is written in Python and can both scan for and exploit the vulnerability. It works by sending specially crafted HTTP POST requests to vulnerable [...] CVE-2024-4577-RCEThis repository provides a Python-based exploit and scanner for CVE-2024-4577, a PHP CGI Argument Injection vulnerability affecting PHP versions 8.1.x before 8.1.29, 8.2.x before 8.2.20, and 8.3.x before 8.3.8 on Windows systems running Apache with PHP-CGI. The main script, CVE-2024-4577.py, can scan a list of target URLs for the vulnerability and, if found, exploit it by sending arbitrary PHP code (such as a reverse shell) via a specially crafted HTTP POST request. The exploit",
+   "score": 0.8373541,
+   "raw_content": null,
+   "id": "04ec9d-01"
+  },
+  {
+   "url": "https://www.mallory.ai/vulnerabilities/CVE-2024-4577",
+   "title": "PHP-CGI Argument Injection on Windows (CVE-2024-4577) | Mallory",
+   "content": "CVE-2024-4577 is an argument-injection vulnerability affecting PHP-CGI deployments using Apache on Windows with certain code-page configurations. Windows Best-Fit character conversion can transform attacker-controlled query-string characters into characters interpreted as PHP command-line options. This permits injection of options into the PHP interpreter, potentially disclosing script source code or executing arbitrary PHP code. Affected supported release ranges at disclosure were PHP 8.1 [...] CVE-2024-4577-RCE-ATTACKThis repository provides a proof-of-concept (PoC) and operational exploit for CVE-2024-4577, a critical remote code execution vulnerability affecting PHP (versions 8.1.x &lt; 8.1.29, 8.2.x &lt; 8.2.20, 8.3.x &lt; 8.3.8) when run as CGI on Windows (commonly with Apache, e.g., XAMPP). The main exploit script (CVEs-2024-4577.py) is written in Python and can both scan for and exploit the vulnerability. It works by sending specially crafted HTTP POST requests to vulnerable [...] CVE-2024-4577-RCEThis repository provides a Python-based exploit and scanner for CVE-2024-4577, a PHP CGI Argument Injection vulnerability affecting PHP versions 8.1.x before 8.1.29, 8.2.x before 8.2.20, and 8.3.x before 8.3.8 on Windows systems running Apache with PHP-CGI. The main script, CVE-2024-4577.py, can scan a list of target URLs for the vulnerability and, if found, exploit it by sending arbitrary PHP code (such as a reverse shell) via a specially crafted HTTP POST request. The exploit",
+   "score": 0.8362874,
+   "raw_content": null,
+   "id": "b17dd1-02"
+  },
+  {
+   "url": "https://www.decryptiondigest.com/blog/cve-2024-4577-php-cgi-argument-injection-windows",
+   "title": "CVE-2024-4577 Explained: PHP CGI Injection on Windows",
+   "content": "CVE-2024-4577 is a critical argument injection vulnerability in PHP's CGI mode on Windows, disclosed by Devcore researcher Orange Tsai in June 2024. The flaw completely bypasses CVE-2012-1823, a twelve-year-old patch meant to block exactly this class of attack, by exploiting a Windows Unicode character-mapping behavior that PHP's security check never anticipated. Exploitation requires no authentication, no user interaction, and no special knowledge of the target beyond the existence of a [...] The vulnerability affects PHP running in CGI mode on Windows across three active branches: PHP 8.3 before 8.3.8, PHP 8.2 before 8.2.20, and PHP 8.1 before 8.1.29. End-of-life branches (8.0, 7.x, 5.x) were not patched and remain permanently vulnerable. [...] CVE-2012-1823 added a check that stripped leading hyphens from PHP-CGI query string arguments to prevent command injection. That check only matched standard ASCII hyphens (U+002D). CVE-2024-4577 bypasses it by using a soft hyphen (U+00AD), a different Unicode code point that Windows converts to a standard hyphen via best-fit character mapping during CGI processing, after PHP's hyphen-stripping check has already run. The security check never anticipated this Windows-specific Unicode conversion",
+   "score": 0.8326453,
+   "raw_content": null,
+   "id": "7fd170-03"
+  },
+  {
+   "url": "https://beyondmachines.net/event_details/php-fixes-critical-vulnerability-impacting-all-windows-php-versions-t-b-4-n-k",
+   "title": "PHP fixes critical vulnerability impacting all Windows PHP versions",
+   "content": "The flaw, tracked as CVE-2024-4577 (CVSS score 9.8), was discovered by Devcore, and reported to the PHP developers. The vulnerability arises from an oversight in handling character encoding conversions, specifically the 'Best-Fit' feature on Windows when PHP is used in CGI mode. This oversight allows unauthenticated attackers to execute arbitrary code on remote PHP servers through an argument injection attack, circumventing protections put in place for CVE-2012-1823. [...] - Disabling PHP CGI: XAMPP users who do not require the PHP CGI feature should comment out the 'ScriptAlias' directive in the Apache configuration file (httpd-xampp.conf).\n- Checking Server Configuration: Administrators can use the phpinfo() function to check the 'Server API' value and determine if PHP-CGI is in use.\n- Migrating to Secure Alternatives: Consider moving from CGI to more secure alternatives such as FastCGI, PHP-FPM, or Mod-PHP. [...] The CVE-2024-4577 flaw impacts not only PHP installations but also the XAMPP development environment on Windows. Systems running PHP in CGI mode or having PHP executables accessible by the web server are at risk.\n\nRemediation amd mitigation strategies include",
+   "score": 0.82782817,
+   "raw_content": null,
+   "id": "8f9038-04"
+  },
+  {
+   "url": "https://www.ncert.gov.ph/2024/06/08/php-cgi-argument-injection-vulnerability-cve-2024-4577",
+   "title": "PHP CGI Argument Injection Vulnerability (CVE-2024-4577) | NCERT",
+   "content": "Title: PHP CGI Argument Injection Vulnerability (CVE-2024-4577) | NCERT\n# PHP CGI Argument Injection Vulnerability (CVE-2024-4577). Researchers at DEVCORE found a serious vulnerability in PHP that could allow attackers to remotely execute malicious code on affected servers. Due to PHP\u2019s widespread use and the simplicity of exploiting this flaw, DEVCORE classified it as critical and swiftly reported it to the PHP development team. A fix was released on June 6th, 2024. For more details about the disclosure timeline, please refer to the official resources. * A flaw in PHP\u2019s handling of encoding on Windows systems wasn\u2019t addressed during development. * This oversight allows attackers to bypass an earlier security fix (CVE-2012-1823) using specific characters. * This vulnerability lets attackers potentially take control of vulnerable PHP servers (remote code execution). | PHP 8.3 | < 8.3.8 |. Note: This vulnerability affects all versions of PHP installed on the Windows operating system. PHP versions 8.0, 7.x, and 5.x are no longer receiving official security updates because they\u2019ve reached their end-of-life (EOL). This means they are vulnerable to known and unknown security exploits. If you\u2019re using one of these versions, visit the \u25cb https://devco.re/blog/2024/06/06/security-alert-cve-2024-4577-php-cgi-argument-injection-vulnerability-en/ to check your risk and may offer temporary workarounds. CERT-PH recommends the following actions be taken:. * Kindly review and apply the necessary updates/workaround to mitigate future threats. * For additional information, kindly refer to the official report.",
+   "score": 0.80882335,
+   "raw_content": null,
+   "id": "2bde42-05"
+  },
+  {
+   "url": "https://devco.re/blog/2024/06/06/security-alert-cve-2024-4577-php-cgi-argument-injection-vulnerability-en",
+   "title": "Security Alert: CVE-2024-4577 - PHP CGI Argument Injection Vulnerability | DEVCORE",
+   "content": "For Windows running in other locales such as English, Korean, and Western European, due to the wide range of PHP usage scenarios, it is currently not possible to completely enumerate and eliminate all potential exploitation scenarios. Therefore, it is recommended that users conduct a comprehensive asset assessment, verify their usage scenarios, and update PHP to the latest version to ensure security.\n\n### Scenario 1: Running PHP under CGI mode [...] ## Impact\n\nThis vulnerability affects all versions of PHP installed on the Windows operating system. Please refer to the table below for details:\n\n PHP 8.3 < 8.3.8\n PHP 8.2 < 8.2.20\n PHP 8.1 < 8.1.29\n\nSince the branch of PHP 8.0, PHP 7, and PHP 5 are End-of-Life, and are no longer maintained anymore, server admins can refer to the Am I Vulnerable section to find temporary patch recommendations in the Mitigation Measure section.\n\n## Am I Vulnerable? [...] ## Description\n\nWhile implementing PHP, the team did not notice the Best-Fit feature of encoding conversion within the Windows operating system. This oversight allows unauthenticated attackers to bypass the previous protection of CVE-2012-1823 by specific character sequences. Arbitrary code can be executed on remote PHP servers through the argument injection attack.\n\n## Impact",
+   "score": 0.7880943,
+   "raw_content": null,
+   "id": "6af222-06"
+  },
+  {
+   "url": "https://thehackernews.com/2024/06/new-php-vulnerability-exposes-windows.html",
+   "title": "New PHP Vulnerability Exposes Windows Servers to Remote Code Execution",
+   "content": "Details have emerged about a new critical security flaw impacting PHP that could be exploited to achieve remote code execution under certain circumstances.\n\nThe vulnerability, tracked as CVE-2024-4577, has been described as a CGI argument injection vulnerability affecting all versions of PHP installed on the Windows operating system.\n\nAccording to DEVCORE security researchers, the shortcoming makes it possible to bypass protections put in place for another security flaw, CVE-2012-1823. [...] The Taiwanese company is also recommending that administrators move away from the outdated PHP CGI altogether and opt for a more secure solution such as Mod-PHP, FastCGI, or PHP-FPM.\n\n\"This vulnerability is incredibly simple, but that's also what makes it interesting,\" Tsai said. \"Who would have thought that a patch, which has been reviewed and proven secure for the past 12 years, could be bypassed due to a minor Windows feature?\" [...] ### Update\n\nAttack surface management company Censys said it identified about 458,800 exposures of potentially vulnerable PHP instances as of June 9, 2024, most of which are located in the U.S. and Germany. But it also noted that the number is likely an \"overestimate of the true impact of this vulnerability,\" given it cannot detect when CGI mode is enabled.\n\nAccording to estimates shared by Wiz, 34% of cloud environments have Windows resources running vulnerable versions of PHP.",
+   "score": 0.7871142,
+   "raw_content": null,
+   "id": "c46fa7-07"
+  }
+ ],
+ "response_time": 0.76,
+ "request_id": "5d68091e-3881-4c9d-863d-f53404f96757"
+}

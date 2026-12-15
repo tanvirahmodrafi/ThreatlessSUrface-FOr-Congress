@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Attack_Pattern_Catalog xmlns="http://capec.mitre.org/capec-3"
+                        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                        xmlns:capec="http://capec.mitre.org/capec-3"
+                        xmlns:xhtml="http://www.w3.org/1999/xhtml"
+                        Name="CAPEC"
+                        Version="3.9"
+                        Date="2023-01-24"
+                        xsi:schemaLocation="http://capec.mitre.org/capec-3 http://capec.mitre.org/data/xsd/ap_schema_v3.5.xsd"><Attack_Patterns><Attack_Pattern ID="88" Name="OS Command Injection" Abstraction="Standard" Status="Draft">
+         <Description>In this type of an attack, an adversary injects operating system commands into existing application functions. An application that uses untrusted input to build command strings is vulnerable. An adversary can leverage OS command injection in an application to elevate privileges, execute arbitrary commands and compromise the underlying operating system.</Description>
+         <Likelihood_Of_Attack>High</Likelihood_Of_Attack>
+         <Typical_Severity>High</Typical_Severity>
+         <Related_Attack_Patterns>
+            <Related_Attack_Pattern Nature="ChildOf" CAPEC_ID="248"/>
+         </Related_Attack_Patterns>
+         <Execution_Flow>
+            <Attack_Step>
+               <Step>1</Step>
+               <Phase>Explore</Phase>
+               <Description>[Identify inputs for OS commands] The attacker determines user controllable input that gets passed as part of a command to the underlying operating system.</Description>
+               <Technique>Port mapping. Identify ports that the system is listening on, and attempt to identify inputs and protocol types on those ports.</Technique>
+               <Technique>TCP/IP Fingerprinting. The attacker uses various software to make connections or partial connections and observe idiosyncratic responses from the operating system. Using those responses, they attempt to guess the actual operating system.</Technique>
+               <Technique>Induce errors to find informative error messages</Technique>
+            </Attack_Step>
+            <Attack_Step>
+               <Step>2</Step>
+               <Phase>Explore</Phase>
+               <Description>[Survey the Application] The attacker surveys the target application, possibly as a valid and authenticated user</Description>
+               <Technique>Spidering web sites for all available links</Technique>
+               <Technique>Inventory all application inputs</Technique>
+            </Attack_Step>
+            <Attack_Step>
+               <Step>3</Step>
+               <Phase>Experiment</Phase>
+               <Description>[Vary inputs, looking for malicious results.] Depending on whether the application being exploited is a remote or local one the attacker crafts the appropriate malicious input, containing OS commands, to be passed to the application</Description>
+               <Technique>Inject command delimiters using network packet injection tools (netcat, nemesis, etc.)</Technique>
+               <Technique>Inject command delimiters using web test frameworks (proxies, TamperData, custom programs, etc.)</Technique>
+            </Attack_Step>
+            <Attack_Step>
+               <Step>4</Step>
+               <Phase>Exploit</Phase>
+               <Description>[Execute malicious commands] The attacker may steal information, install a back door access mechanism, elevate privileges or compromise the system in some other way.</Description>
+               <Technique>The attacker executes a command that stores sensitive information into a location where they can retrieve it later (perhaps using a different command injection).</Technique>
+            </Attack_Step>
+         </Execution_Flow>
+         <Prerequisites>
+            <Prerequisite>User controllable input used as part of commands to the underlying operating system.</Prerequisite>
+         </Prerequisites>
+         <Skills_Required>
+            <Skill Level="High">The attacker needs to have knowledge of not only the application to exploit but also the exact nature of commands that pertain to the target operating system. This may involve, though not always, knowledge of specific assembly commands for the platform.</Skill>
+         </Skills_Required>
+         <Consequences>
+            <Consequence>
+               <Scope>Confidentiality</Scope>
+               <Scope>Integrity</Scope>
+               <Scope>Availability</Scope>
+               <Impact>Execute Unauthorized Commands</Impact>
+               <Note>Run Arbitrary Code</Note>
+            </Consequence>
+            <Consequence>
+               <Scope>Confidentiality</Scope>
+               <Scope>Access Control</Scope>
+               <Scope>Authorization</Scope>
+               <Impact>Gain Privileges</Impact>
+               <Impact>Bypass Protection Mechanism</Impact>
+            </Consequence>
+            <Consequence>
+               <Scope>Confidentiality</Scope>
+               <Impact>Read Data</Impact>
+            </Consequence>
+         </Consequences>
+         <Mitigations>
+            <Mitigation>Use language APIs rather than relying on passing data to the operating system shell or command line. Doing so ensures that the available protection mechanisms in the language are intact and applicable.</Mitigation>
+            <Mitigation>Filter all incoming data to escape or remove characters or strings that can be potentially misinterpreted as operating system or shell commands</Mitigation>
+            <Mitigation>All application processes should be run with the minimal privileges required. Also, processes must shed privileges as soon as they no longer require them.</Mitigation>
+         </Mitigations>
+         <Example_Instances>
+            <Example>
+               <xhtml:p>A transaction processing system relies on code written in a number of languages. To access this functionality, the system passes transaction information on the system command line.</xhtml:p>
+               <xhtml:p>An attacker can gain access to the system command line and execute malicious commands by injecting these commands in the transaction data. If successful, the attacker can steal information, install backdoors and perform other nefarious activities that can compromise the system and its data.</xhtml:p>See also: A vulnerability in Mozilla Firefox 1.x browser allows an attacker to execute arbitrary commands on the UNIX/Linux operating system. The vulnerability is caused due to the shell script used to launch Firefox parsing shell commands that are enclosed within back-ticks in the URL provided via the command line. This can be exploited to execute arbitrary shell commands by tricking a user into following a malicious link in an external application which uses Firefox as the default browser (e.g. the mail client Evolution on Red Hat Enterprise Linux 4).</Example>
+         </Example_Instances>
+         <Related_Weaknesses>
+            <Related_Weakness CWE_ID="78"/>
+            <Related_Weakness CWE_ID="88"/>
+            <Related_Weakness CWE_ID="20"/>
+            <Related_Weakness CWE_ID="697"/>
+         </Related_Weaknesses>
+         <Taxonomy_Mappings>
+            <Taxonomy_Mapping Taxonomy_Name="WASC">
+               <Entry_ID>31</Entry_ID>
+               <Entry_Name>OS Commanding</Entry_Name>
+            </Taxonomy_Mapping>
+         </Taxonomy_Mappings>
+         <References>
+            <Reference External_Reference_ID="REF-543"/>
+         </References>
+         <Content_History>
+            <Submission>
+               <Submission_Name>CAPEC Content Team</Submission_Name>
+               <Submission_Organization>The MITRE Corporation</Submission_Organization>
+               <Submission_Date>2014-06-23</Submission_Date>
+            </Submission>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2020-07-30</Modification_Date>
+               <Modification_Comment>Updated Execution_Flow</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2020-12-17</Modification_Date>
+               <Modification_Comment>Updated Taxonomy_Mappings</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2021-06-24</Modification_Date>
+               <Modification_Comment>Updated Execution_Flow, Related_Weaknesses</Modification_Comment>
+            </Modification>
+         </Content_History>
+      </Attack_Pattern><Attack_Pattern ID="1" Name="Accessing Functionality Not Properly Constrained by ACLs"
+                      Abstraction="Standard"
+                      Status="Draft">
+         <Description>In applications, particularly web applications, access to functionality is mitigated by an authorization framework. This framework maps Access Control Lists (ACLs) to elements of the application's functionality; particularly URL's for web apps. In the case that the administrator failed to specify an ACL for a particular element, an attacker may be able to access it with impunity. An attacker with the ability to access functionality not properly constrained by ACLs can obtain sensitive information and possibly compromise the entire application. Such an attacker can access resources that must be available only to users at a higher privilege level, can access management sections of the application, or can run queries for data that they otherwise not supposed to.</Description>
+         <Likelihood_Of_Attack>High</Likelihood_Of_Attack>
+         <Typical_Severity>High</Typical_Severity>
+         <Related_Attack_Patterns>
+            <Related_Attack_Pattern Nature="ChildOf" CAPEC_ID="122"/>
+            <Related_Attack_Pattern Nature="CanPrecede" CAPEC_ID="17"/>
+         </Related_Attack_Patterns>
+         <Execution_Flow>
+            <Attack_Step>
+               <Step>1</Step>
+               <Phase>Explore</Phase>
+               <Description>[Survey] The attacker surveys the target application, possibly as a valid and authenticated user</Description>
+               <Technique>Spidering web sites for all available links</Technique>
+               <Technique>Brute force guessing of resource names</Technique>
+               <Technique>Brute force guessing of user names / credentials</Technique>
+               <Technique>Brute force guessing of function names / actions</Technique>
+            </Attack_Step>
+            <Attack_Step>
+               <Step>2</Step>
+               <Phase>Explore</Phase>
+               <Description>[Identify Functionality] At each step, the attacker notes the resource or functionality access mechanism invoked upon performing specific actions</Description>
+               <Technique>Use the web inventory of all forms and inputs and apply attack data to those inputs.</Technique>
+               <Technique>Use a packet sniffer to capture and record network traffic</Technique>
+               <Technique>Execute the software in a debugger and record API calls into the operating system or important libraries. This might occur in an environment other than a production environment, in order to find weaknesses that can be exploited in a production environment.</Technique>
+            </Attack_Step>
+            <Attack_Step>
+               <Step>3</Step>
+               <Phase>Experiment</Phase>
+               <Description>[Iterate over access capabilities] Possibly as a valid user, the attacker then tries to access each of the noted access mechanisms directly in order to perform functions not constrained by the ACLs.</Description>
+               <Technique>Fuzzing of API parameters (URL parameters, OS API parameters, protocol parameters)</Technique>
+            </Attack_Step>
+         </Execution_Flow>
+         <Prerequisites>
+            <Prerequisite>The application must be navigable in a manner that associates elements (subsections) of the application with ACLs.</Prerequisite>
+            <Prerequisite>The various resources, or individual URLs, must be somehow discoverable by the attacker</Prerequisite>
+            <Prerequisite>The administrator must have forgotten to associate an ACL or has associated an inappropriately permissive ACL with a particular navigable resource.</Prerequisite>
+         </Prerequisites>
+         <Skills_Required>
+            <Skill Level="Low">In order to discover unrestricted resources, the attacker does not need special tools or skills. They only have to observe the resources or access mechanisms invoked as each action is performed and then try and access those access mechanisms directly.</Skill>
+         </Skills_Required>
+         <Resources_Required>
+            <Resource>None: No specialized resources are required to execute this type of attack.</Resource>
+         </Resources_Required>
+         <Consequences>
+            <Consequence>
+               <Scope>Confidentiality</Scope>
+               <Scope>Access Control</Scope>
+               <Scope>Authorization</Scope>
+               <Impact>Gain Privileges</Impact>
+            </Consequence>
+         </Consequences>
+         <Mitigations>
+            <Mitigation>
+               <xhtml:p>In a J2EE setting, administrators can associate a role that is impossible for the authenticator to grant users, such as "NoAccess", with all Servlets to which access is guarded by a limited number of servlets visible to, and accessible by, the user.</xhtml:p>
+               <xhtml:p>Having done so, any direct access to those protected Servlets will be prohibited by the web container.</xhtml:p>
+               <xhtml:p>In a more general setting, the administrator must mark every resource besides the ones supposed to be exposed to the user as accessible by a role impossible for the user to assume. The default security setting must be to deny access and then grant access only to those resources intended by business logic.</xhtml:p>
+            </Mitigation>
+         </Mitigations>
+         <Example_Instances>
+            <Example>
+               <xhtml:p>Implementing the Model-View-Controller (MVC) within Java EE's Servlet paradigm using a "Single front controller" pattern that demands that brokered HTTP requests be authenticated before hand-offs to other Action Servlets.</xhtml:p>
+               <xhtml:p>If no security-constraint is placed on those Action Servlets, such that positively no one can access them, the front controller can be subverted.</xhtml:p>
+            </Example>
+         </Example_Instances>
+         <Related_Weaknesses>
+            <Related_Weakness CWE_ID="276"/>
+            <Related_Weakness CWE_ID="285"/>
+            <Related_Weakness CWE_ID="434"/>
+            <Related_Weakness CWE_ID="693"/>
+            <Related_Weakness CWE_ID="732"/>
+            <Related_Weakness CWE_ID="1191"/>
+            <Related_Weakness CWE_ID="1193"/>
+            <Related_Weakness CWE_ID="1220"/>
+            <Related_Weakness CWE_ID="1297"/>
+            <Related_Weakness CWE_ID="1311"/>
+            <Related_Weakness CWE_ID="1314"/>
+            <Related_Weakness CWE_ID="1315"/>
+            <Related_Weakness CWE_ID="1318"/>
+            <Related_Weakness CWE_ID="1320"/>
+            <Related_Weakness CWE_ID="1321"/>
+            <Related_Weakness CWE_ID="1327"/>
+         </Related_Weaknesses>
+         <Taxonomy_Mappings>
+            <Taxonomy_Mapping Taxonomy_Name="ATTACK">
+               <Entry_ID>1574.010</Entry_ID>
+               <Entry_Name>Hijack Execution Flow: ServicesFile Permissions Weakness</Entry_Name>
+            </Taxonomy_Mapping>
+         </Taxonomy_Mappings>
+         <Content_History>
+            <Submission>
+               <Submission_Name>CAPEC Content Team</Submission_Name>
+               <Submission_Organization>The MITRE Corporation</Submission_Organization>
+               <Submission_Date>2014-06-23</Submission_Date>
+            </Submission>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2017-05-01</Modification_Date>
+               <Modification_Comment>Updated Attack_Pattern, References</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2017-08-04</Modification_Date>
+               <Modification_Comment>Updated Attack_Pattern, Description Summary</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2020-07-30</Modification_Date>
+               <Modification_Comment>Updated Related_Weaknesses, Skills_Required, Taxonomy_Mappings</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2020-12-17</Modification_Date>
+               <Modification_Comment>Updated Related_Attack_Patterns, Related_Weaknesses</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2021-06-24</Modification_Date>
+               <Modification_Comment>Updated Related_Weaknesses</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2021-10-21</Modification_Date>
+               <Modification_Comment>Updated Related_Weaknesses</Modification_Comment>
+            </Modification>
+            <Modification>
+               <Modification_Name>CAPEC Content Team</Modification_Name>
+               <Modification_Organization>The MITRE Corporation</Modification_Organization>
+               <Modification_Date>2022-09-29</Modification_Date>
+               <Modification_Comment>Updated Related_Weaknesses</Modification_Comment>
+            </Modification>
+         </Content_History>
+      </Attack_Pattern></Attack_Patterns></Attack_Pattern_Catalog>

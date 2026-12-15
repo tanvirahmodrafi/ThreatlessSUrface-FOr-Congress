@@ -1,0 +1,55 @@
+# surveillance_mcp on Dokploy: its own Compose service, in its own space.
+#
+# In Dokploy: create a Compose service from this repository, set "Compose Path"
+# to ./surveillance_mcp/docker-compose.yaml, and paste the variables from
+# .env.example into its Environment tab. Dokploy writes them to a .env beside
+# this file, which compose interpolates below.
+#
+# Not exposed publicly: Tango and agents reach it on dokploy-network at
+# http://surveillance-mcp:8010/mcp.
+
+services:
+  surveillance-mcp:
+    build:
+      context: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      TANGO_API_URL: ${TANGO_API_URL:-http://tango-backend:8002}
+      TANGO_API_KEY: ${TANGO_API_KEY:-}
+      TANGO_NOTIFY_KEY: ${TANGO_NOTIFY_KEY:-}
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: ${MCP_PORT:-8010}
+      EARLY_WARNING_INTERVAL_MIN: ${EARLY_WARNING_INTERVAL_MIN:-60}
+      EARLY_WARNING_ENABLED: ${EARLY_WARNING_ENABLED:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      TANGO_JWT_SECRET: ${TANGO_JWT_SECRET:-}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      NVD_BACKFILL: ${NVD_BACKFILL:-true}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      EXA_API_KEY: ${EXA_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      INTEL_MODEL_FAST: ${INTEL_MODEL_FAST:-anthropic/claude-haiku-5.5}
+      INTEL_MODEL_DEFAULT: ${INTEL_MODEL_DEFAULT:-anthropic/claude-sonnet-5.5}
+      INTEL_MODEL_DEEP: ${INTEL_MODEL_DEEP:-anthropic/claude-opus-5.5}
+      LLM_DAILY_BUDGET_USD: ${LLM_DAILY_BUDGET_USD:-1.0}
+      SEARCH_DAILY_CAP: ${SEARCH_DAILY_CAP:-300}
+      ONDEMAND_LOADING: ${ONDEMAND_LOADING:-true}
+    expose:
+      - "8010"
+    networks:
+      dokploy-network:
+        aliases:
+          - surveillance-mcp
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "3"
+
+networks:
+  # Shared by every Dokploy service; joining it reaches tango-backend and Postgres.
+  dokploy-network:
+    external: true

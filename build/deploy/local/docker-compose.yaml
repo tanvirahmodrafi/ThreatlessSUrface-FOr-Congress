@@ -1,0 +1,110 @@
+# The whole product on one machine (Kiri, Docker Desktop, OrbStack): its own
+# PostgreSQL, the Tango API, the web UI and the threat-intel service, built
+# from the same Dockerfiles Dokploy uses.
+#
+#   cd build/deploy/local
+#   ./setup.sh                 # once: writes .env with fresh secrets
+#   docker compose up -d --build
+#
+# UI: http://localhost:8088   API: http://localhost:18002   MCP: http://localhost:18010/mcp
+# Ports bind to 127.0.0.1 only. See README.md.
+
+name: tango-local
+
+services:
+  postgres:
+    # pgvector build of PostgreSQL 17: enables the intel service's semantic
+    # search (it falls back to full-text search on servers without it).
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: tango
+      POSTGRES_USER: tango
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./setup.sh first}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tango -d tango"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [tango]
+
+  tango:
+    build:
+      context: ../../..
+      dockerfile: build/docker/Dockerfile
+    restart: unless-stopped
+    command: ["serve"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      TZ: UTC
+      TANGO_DATABASE_URL: postgres://tango:${POSTGRES_PASSWORD}@postgres:5432/tango?sslmode=disable
+      TANGO_SUPERADMIN_USERNAME: ${SUPERADMIN_USERNAME:?run ./setup.sh first}
+      TANGO_SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:?run ./setup.sh first}
+      TANGO_SERVER_JWT_SECRET_SIGNING_KEY: ${JWT_SECRET:?run ./setup.sh first}
+      TANGO_SERVER_WORKSPACE_PREFIX_KEY: ${WORKSPACE_PREFIX_KEY:?run ./setup.sh first}
+      TANGO_SERVER_NOTIFY_SERVICE_KEY: ${NOTIFY_SERVICE_KEY:?run ./setup.sh first}
+      TANGO_SERVER_MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-2}
+      # What build/deploy/dokploy/tango-settings.yaml sets beyond the image's
+      # own config, as env overrides: some local engines (Kiri) cannot
+      # bind-mount a single file, so the settings file is not mounted.
+      TANGO_ENVIRONMENTS_SNAPSHOT: /data/snapshot
+      TANGO_SERVER_JWT_EXPIRATION_MINUTES: "1440"
+      TANGO_SERVER_CORS_ALLOWED_ORIGINS: reflect-origin
+    volumes:
+      - data:/data
+      - workspaces:/root/workspaces-tango
+    ports:
+      - "127.0.0.1:18002:8002"
+    networks:
+      tango:
+        aliases: [tango-backend]
+
+  frontend:
+    build:
+      context: ../../../Frontend
+    restart: unless-stopped
+    depends_on: [tango]
+    environment:
+      TANGO_BACKEND_URL: http://tango-backend:8002
+    ports:
+      - "127.0.0.1:8088:80"
+    networks: [tango]
+
+  surveillance-mcp:
+    build:
+      context: ../../../surveillance_mcp
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      tango:
+        condition: service_started
+    # Feed and LLM keys (NVD, GitHub, Exa, Tavily, OpenRouter, models, caps)
+    # come from the intel service's own .env; the values below point it at
+    # this stack instead and win over that file.
+    env_file:
+      - path: ../../../surveillance_mcp/.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://tango:${POSTGRES_PASSWORD}@postgres:5432/tango?sslmode=disable
+      TANGO_API_URL: http://tango-backend:8002
+      TANGO_NOTIFY_KEY: ${NOTIFY_SERVICE_KEY}
+      TANGO_JWT_SECRET: ${JWT_SECRET}
+      MCP_TRANSPORT: streamable-http
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8010"
+    ports:
+      - "127.0.0.1:18010:8010"
+    networks: [tango]
+
+volumes:
+  pgdata: {}
+  data: {}
+  workspaces: {}
+
+networks:
+  tango: {}

@@ -1,0 +1,9 @@
+# Never ship local secrets or the host's virtualenv into the image.
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+tests/
