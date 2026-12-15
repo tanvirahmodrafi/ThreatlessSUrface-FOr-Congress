@@ -81,6 +81,10 @@ type Executor struct {
 	writeCoordinator      *database.WriteCoordinator // unified coordinator for batch database writes
 	onRunEvent            RunEventCallback           // callback for run-level events (SSE streaming)
 	onLogLine             LogLineCallback            // callback for step log lines (SSE log streaming)
+	// logRunUUID routes step output to the parent run's log stream from a module
+	// clone, which deliberately has no dbRunUUID (that would re-register the run
+	// with the control plane and unregister it when the module ends).
+	logRunUUID string
 }
 
 // NewExecutor creates a new workflow executor
@@ -121,6 +125,8 @@ func (e *Executor) cloneForModule() *Executor {
 		loader:                e.loader,
 		consoleCapture:        e.consoleCapture,
 		writeCoordinator:      e.writeCoordinator,
+		onLogLine:             e.onLogLine,
+		logRunUUID:            e.logRunID(),
 	}
 }
 
@@ -238,10 +244,19 @@ func (e *Executor) emitRunEvent(eventType string, data map[string]interface{}) {
 	}
 }
 
+// logRunID is the run whose log stream this executor's step output belongs to:
+// its own run, or for a module clone the flow run it was cloned from.
+func (e *Executor) logRunID() string {
+	if e.dbRunUUID != "" {
+		return e.dbRunUUID
+	}
+	return e.logRunUUID
+}
+
 // emitLogLine fires the log line callback if configured
 func (e *Executor) emitLogLine(step string, output string) {
-	if e.onLogLine != nil && e.dbRunUUID != "" {
-		e.onLogLine(e.dbRunUUID, step, output)
+	if runUUID := e.logRunID(); e.onLogLine != nil && runUUID != "" {
+		e.onLogLine(runUUID, step, output)
 	}
 }
 
