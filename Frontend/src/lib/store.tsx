@@ -401,6 +401,7 @@ export function SurfaceProvider({ children }: { children: React.ReactNode }) {
         return
       }
       if (status === "failed" || status === "cancelled") {
+        void engine.endScan(cur.id, status).catch(() => {})
         void ref.current.liveData.refresh()
         dispatch({ type: "scan/set", scan: { ...cur, running: false, live: lr } })
         if (!watching) dispatch({ type: "toast", kind: "error", message: `${cur.mode} scan of ${cur.domain} ${status}` })
@@ -468,6 +469,7 @@ export function SurfaceProvider({ children }: { children: React.ReactNode }) {
       }
       void ref.current.liveData.refresh()
       if (status !== "completed") {
+        if (cur.live?.scanUuid) void engine.endScan(cur.live.scanUuid, status).catch(() => {})
         dispatch({ type: "deep/set", deep: { ...cur, running: false, live: lr } })
         if (!watching) dispatch({ type: "toast", kind: "error", message: `Deep scan ${status}` })
         return

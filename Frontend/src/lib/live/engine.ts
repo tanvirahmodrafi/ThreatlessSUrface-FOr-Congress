@@ -299,6 +299,17 @@ export async function cancelCtemScan(scanUuid: string) {
   await http.delete(`${API_PREFIX}/scans/${encodeURIComponent(scanUuid)}`)
 }
 
+/**
+ * Closes a scan whose run failed or was cancelled, keeping the phase it reached.
+ * Otherwise the scan record stays open ("running" or "awaiting_input") for good.
+ */
+export async function endScan(scanUuid: string, status: "failed" | "cancelled") {
+  const res = await http.get(`${API_PREFIX}/scans/${encodeURIComponent(scanUuid)}`)
+  const scan = res.data?.data as EngineScan | undefined
+  if (!scan || scan.status === "completed" || scan.status === "cancelled") return
+  await http.put(`${API_PREFIX}/scans/${encodeURIComponent(scanUuid)}/phase`, { phase: scan.phase, status })
+}
+
 /** Persists scan completion to the database (phase=complete, status=completed, completed_at=now). */
 export async function completeScan(scanUuid: string) {
   await http.put(`${API_PREFIX}/scans/${encodeURIComponent(scanUuid)}/phase`, { phase: "complete" })
