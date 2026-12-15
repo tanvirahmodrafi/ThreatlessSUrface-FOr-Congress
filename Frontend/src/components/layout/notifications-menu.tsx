@@ -1,10 +1,12 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { BellIcon, CheckIcon, CircleAlertIcon, ClockIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
+import { BellIcon, CheckIcon, CircleAlertIcon, ClockIcon, InfoIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
 import { HintButton } from "@/components/surface/hint-button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { isOpen } from "@/lib/helpers"
 import { HOVER_TRAIL } from "@/lib/hover-trail"
+import type { AppNotification, NotificationLevel } from "@/lib/api/notifications"
+import { useServerNotifications } from "@/lib/live/use-server-notifications"
 import { findingPath, ROUTES } from "@/lib/routes"
 import { useSurface } from "@/lib/store"
 import type { ScanStatus, SurfaceData } from "@/lib/types"
@@ -12,11 +14,40 @@ import { cn } from "@/lib/utils"
 
 interface Notification {
   id: string
-  to: string
+  /** In-app path, or an https URL when `external`; null when there is nowhere to go. */
+  to: string | null
+  external?: boolean
   icon: LucideIcon
   tone: string
   title: string
   subject: string
+  /** Set for notifications stored on the server; read state lives there, not in localStorage. */
+  server?: { uuid: string; read: boolean }
+}
+
+const LEVEL_STYLE: Record<NotificationLevel, { icon: LucideIcon; tone: string }> = {
+  critical: { icon: TriangleAlertIcon, tone: "text-negative" },
+  warning: { icon: CircleAlertIcon, tone: "text-warning" },
+  info: { icon: InfoIcon, tone: "text-muted-foreground" },
+}
+
+/** Server notifications: threat-intel alerts and admin broadcasts. */
+function fromServer(n: AppNotification): Notification {
+  const style = LEVEL_STYLE[n.level] ?? LEVEL_STYLE.info
+  const link = n.link ?? ""
+  // The server only accepts an app path or an https URL; CVE-match alerts carry
+  // none, and every match is a finding.
+  const inApp = link.startsWith("/") && !link.startsWith("//")
+  const to = inApp || link.startsWith("https://") ? link : n.kind === "cve_match" ? ROUTES.findings : null
+  return {
+    id: `srv:${n.uuid}`,
+    to,
+    external: !inApp && link.startsWith("https://"),
+    ...style,
+    title: n.title,
+    subject: n.body ?? "",
+    server: { uuid: n.uuid, read: Boolean(n.read_at) },
+  }
 }
 
 const SCAN_EVENTS: Partial<Record<ScanStatus, { title: string; icon: LucideIcon; tone: string }>> = {
@@ -28,7 +59,7 @@ const SCAN_EVENTS: Partial<Record<ScanStatus, { title: string; icon: LucideIcon;
 const MAX_SCANS = import.meta.env.DEV ? 20 : 3
 const MAX_FINDINGS = import.meta.env.DEV ? 20 : 3
 
-/** There is no notifications endpoint; they are derived from the scans and findings already loaded. */
+/** Scan and finding notifications are derived from the data already loaded; their read state is per browser. */
 function buildNotifications(data: SurfaceData): Notification[] {
   const hosts = new Map(data.assets.map((a) => [a.id, a.host]))
   // Scans arrive newest first; those needing action go above the ones that just finished.
@@ -82,9 +113,15 @@ export function NotificationsMenu({ className }: { className?: string }) {
   const [open, setOpen] = React.useState(false)
   const [marks, setMarks] = React.useState(loadMarks)
 
+  const server = useServerNotifications()
+
   const all = React.useMemo(() => buildNotifications(allData), [allData])
-  const items = all.filter((n) => !marks.cleared.includes(n.id))
-  const unread = items.filter((n) => !marks.read.includes(n.id)).length
+  const serverItems = React.useMemo(() => server.items.map(fromServer), [server.items])
+  const local = all.filter((n) => !marks.cleared.includes(n.id))
+  const items = [...serverItems, ...local]
+  const localUnread = local.filter((n) => !marks.read.includes(n.id)).length
+  const unread = localUnread + server.unread
+  const isUnread = (n: Notification) => (n.server ? !n.server.read : !marks.read.includes(n.id))
 
   const update = (next: Marks) => {
     setMarks(next)
@@ -97,7 +134,17 @@ export function NotificationsMenu({ className }: { className?: string }) {
   // Seen once the panel closes, so the dots stay visible while it is being read.
   const onOpenChange = (next: boolean) => {
     setOpen(next)
-    if (!next && unread > 0) update({ ...marks, read: all.map((n) => n.id) })
+    if (next) return
+    if (localUnread > 0) update({ ...marks, read: all.map((n) => n.id) })
+    if (server.unread > 0) server.markAllRead()
+  }
+  const clearAll = () => {
+    update({ ...marks, cleared: all.map((n) => n.id) })
+    if (serverItems.length > 0) server.dismissAll()
+  }
+  const select = (n: Notification) => {
+    if (n.server && !n.server.read) server.markRead(n.server.uuid)
+    onOpenChange(false)
   }
 
   const loading = sync.loading && !sync.updatedAt
@@ -128,7 +175,7 @@ export function NotificationsMenu({ className }: { className?: string }) {
         <div className="flex items-baseline gap-2 px-4 pt-4 pb-3">
           <h2 className="text-[15px] font-semibold tracking-tight">Notifications</h2>
           {items.length > 0 && (
-            <button type="button" className={cn(textButton, "ml-auto")} onClick={() => update({ ...marks, cleared: all.map((n) => n.id) })}>
+            <button type="button" className={cn(textButton, "ml-auto")} onClick={clearAll}>
               Clear all
             </button>
           )}
@@ -147,26 +194,42 @@ export function NotificationsMenu({ className }: { className?: string }) {
           </div>
         ) : (
           <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1.5">
-            {items.map((n) => (
-              <li key={n.id}>
-                <Link
-                  to={n.to}
-                  onClick={() => onOpenChange(false)}
-                  className={cn(HOVER_TRAIL, "flex items-center gap-3 rounded-lg bg-popover px-2.5 py-2 outline-none hover:bg-accent focus-visible:bg-accent")}
-                >
+            {items.map((n) => {
+              const row = cn(HOVER_TRAIL, "flex w-full items-center gap-3 rounded-lg bg-popover px-2.5 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent")
+              const content = (
+                <>
                   <n.icon className={cn("size-4 shrink-0", n.tone)} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] font-medium text-foreground">{n.title}</span>
-                    <span className="block truncate text-xs text-quiet">{n.subject}</span>
+                    <span className="block truncate text-xs text-quiet" title={n.server ? n.subject : undefined}>
+                      {n.subject}
+                    </span>
                   </span>
-                  {!marks.read.includes(n.id) && (
+                  {isUnread(n) && (
                     <span className="size-1.5 shrink-0 rounded-full bg-primary">
                       <span className="sr-only">New</span>
                     </span>
                   )}
-                </Link>
-              </li>
-            ))}
+                </>
+              )
+              return (
+                <li key={n.id}>
+                  {n.to && n.external ? (
+                    <a href={n.to} target="_blank" rel="noopener noreferrer" onClick={() => select(n)} className={row}>
+                      {content}
+                    </a>
+                  ) : n.to ? (
+                    <Link to={n.to} onClick={() => select(n)} className={row}>
+                      {content}
+                    </Link>
+                  ) : (
+                    <button type="button" onClick={() => select(n)} className={row}>
+                      {content}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
       </PopoverContent>

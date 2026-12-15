@@ -248,6 +248,33 @@ function createRoutes(): [method: string, pattern: RegExp, handler: Handler][] {
     const limit = db.plan.max_deep_scans_per_month
     return { allowed: used < limit, used, limit, remaining: Math.max(0, limit - used) }
   }
+  // ------------------------------------------------------------ product: notifications
+  // Server-stored notifications (threat-intel alerts, admin broadcasts). There is
+  // no mock SSE stream; the UI gives up on it after a few failed attempts.
+  type MockNotification = { uuid: string; kind: string; level: string; title: string; body: string; link: string; created_at: string; read_at?: string; dismissed?: boolean }
+  const notifications: MockNotification[] = [
+    { uuid: 'n-1', kind: 'emerging_issue', level: 'critical', title: 'Urgent: PHP — argument injection in PHP-CGI on Windows', body: 'Emerging urgent issue in PHP on windows. Signal score 82/100 (no CVE yet). Your assets run this product.', link: '', created_at: now() },
+    { uuid: 'n-2', kind: 'cve_match', level: 'warning', title: 'api.example.com: 2 known-exploited CVE matches', body: 'New serious CVE matches on api.example.com: CVE-2024-4577, CVE-2021-41773. See Findings for every match.', link: '', created_at: now() },
+  ]
+  const visibleNotifications = () => notifications.filter((n) => !n.dismissed)
+  on('GET', `${API}/product/notifications`, () => ({
+    data: visibleNotifications(),
+    unread: visibleNotifications().filter((n) => !n.read_at).length,
+  }))
+  on('POST', `${API}/product/notifications/read-all`, () => {
+    for (const n of visibleNotifications()) n.read_at ??= now()
+    return { marked: 0 }
+  })
+  on('POST', `${API}/product/notifications/dismiss-all`, () => {
+    for (const n of notifications) n.dismissed = true
+    return { dismissed: 0 }
+  })
+  on('POST', `${API}/product/notifications/:id/read`, (c) => {
+    const n = notifications.find((x) => x.uuid === c.p[0])
+    if (n) n.read_at ??= now()
+    return { ok: true }
+  })
+
   on('GET', `${API}/product/plan`, () => ({ plan: db.plan }))
   on('PUT', `${API}/product/plan`, (c) => ({ plan: Object.assign(db.plan, c.body) }))
   on('GET', `${API}/product/plan/deep-scan-limit`, deepScanLimit)
