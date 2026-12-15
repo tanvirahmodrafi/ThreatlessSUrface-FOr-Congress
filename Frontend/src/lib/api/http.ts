@@ -62,10 +62,33 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+// The engine allows 120 requests a minute per user. Polling a scan while the
+// live data refreshes every workspace can pass that briefly, so a 429 waits as
+// long as the server's Retry-After says (capped) and tries again, instead of
+// failing whatever was loading.
+const MAX_RATE_LIMIT_RETRIES = 3;
+const MAX_RETRY_WAIT_MS = 15_000;
+
+function retryDelayMs(retryAfter: unknown, attempt: number): number {
+  const seconds = Number(retryAfter);
+  const base = Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 1000 * 2 ** attempt;
+  // Spread out the requests that were refused together.
+  return Math.min(MAX_RETRY_WAIT_MS, base) + Math.random() * 500;
+}
+
 http.interceptors.response.use(
   (response: AxiosResponse) => response,
-  (error) => {
+  async (error) => {
     const status = error?.response?.status;
+    const config = error?.config as (typeof error.config & { __rateLimitRetries?: number }) | undefined;
+    if (status === 429 && config) {
+      const attempt = config.__rateLimitRetries ?? 0;
+      if (attempt < MAX_RATE_LIMIT_RETRIES) {
+        config.__rateLimitRetries = attempt + 1;
+        await new Promise((resolve) => setTimeout(resolve, retryDelayMs(error.response.headers?.["retry-after"], attempt)));
+        return http.request(config);
+      }
+    }
     const message =
       error?.response?.data?.message ||
       error?.message ||

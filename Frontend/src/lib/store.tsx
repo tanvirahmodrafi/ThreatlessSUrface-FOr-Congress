@@ -58,6 +58,8 @@ function scopeToDomain(data: SurfaceData, domain: string | null): SurfaceData {
 }
 const DEEP_STEPS = DEEP_LABELS.length
 const RUN_POLL_MS = 3000
+/** Polls in a row a finished scan may fail to load its hosts before it gives up. */
+const HOST_LOAD_ATTEMPTS = 5
 
 export type SurfaceModal =
   | { type: "scan-new"; mode: "Autopilot" | "Guided" }
@@ -364,6 +366,8 @@ export function SurfaceProvider({ children }: { children: React.ReactNode }) {
   // Action helpers validate against the latest state without being recreated
   // on every change.
   const ref = React.useRef({ state, liveData })
+  // Consecutive failures to read a finished scan's hosts; see the run poller.
+  const hostLoadFailures = React.useRef(0)
   React.useEffect(() => {
     ref.current = { state, liveData }
   }, [state, liveData])
@@ -403,7 +407,20 @@ export function SurfaceProvider({ children }: { children: React.ReactNode }) {
         return
       }
       await ref.current.liveData.refresh()
-      const found = await discoveredAssets(lr.workspace, cur.domain, ref.current.liveData.data.assets).catch(() => cur.assets)
+      let found: Asset[]
+      try {
+        found = await discoveredAssets(lr.workspace, cur.domain, ref.current.liveData.data.assets)
+        hostLoadFailures.current = 0
+      } catch {
+        // The run is done but its hosts did not load (a rate limit, a blip).
+        // Falling back to an empty list would show "no hosts found", so try
+        // again on the next poll, and only give up after a few attempts.
+        hostLoadFailures.current += 1
+        if (hostLoadFailures.current < HOST_LOAD_ATTEMPTS) return
+        hostLoadFailures.current = 0
+        found = cur.assets
+        dispatch({ type: "toast", kind: "error", message: `Could not load the hosts found on ${cur.domain}. Refresh to try again.` })
+      }
       // Keep the scope decisions made at review; the reload only knows what was discovered.
       const decided = new Map(cur.assets.map((a) => [a.host, a.scope]))
       const assets = found.map((a) => ({ ...a, scope: decided.get(a.host) ?? a.scope }))
