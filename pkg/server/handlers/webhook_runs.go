@@ -230,10 +230,8 @@ func TriggerWebhookRun(cfg *config.Config) fiber.Handler {
 					zap.String("target", target),
 					zap.Error(execErr),
 				)
-				_ = database.UpdateRunStatus(ctx, newRunUUID, "failed", execErr.Error())
-			} else {
-				_ = database.UpdateRunStatus(ctx, newRunUUID, "completed", "")
 			}
+			recordRunOutcome(ctx, newRunUUID, execErr)
 		}()
 
 		return c.Status(fiber.StatusAccepted).JSON(fiber.Map{

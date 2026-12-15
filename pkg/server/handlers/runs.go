@@ -331,13 +331,7 @@ func executeRunsConcurrently(
 			}
 
 			// Update run status in database
-			if runUUID != "" {
-				if execErr != nil {
-					_ = database.UpdateRunStatus(ctx, runUUID, "failed", execErr.Error())
-				} else {
-					_ = database.UpdateRunStatus(ctx, runUUID, "completed", "")
-				}
-			}
+			recordRunOutcome(ctx, runUUID, execErr)
 		}(target)
 	}
 
@@ -729,11 +723,7 @@ func CreateRun(cfg *config.Config, master *distributed.Master) fiber.Handler {
 						_, execErr = exec.ExecuteModule(ctx, workflow, params, cfgCopy)
 					}
 					if runID != "" {
-						if execErr != nil {
-							_ = database.UpdateRunStatus(ctx, runID, "failed", execErr.Error())
-						} else {
-							_ = database.UpdateRunStatus(ctx, runID, "completed", "")
-						}
+						recordRunOutcome(ctx, runID, execErr)
 					}
 				}(func() string {
 					if run != nil {
@@ -1432,11 +1422,7 @@ func StartRun(cfg *config.Config) fiber.Handler {
 			}
 
 			// Update final status
-			if execErr != nil {
-				_ = database.UpdateRunStatus(execCtx, runUUID, "failed", execErr.Error())
-			} else {
-				_ = database.UpdateRunStatus(execCtx, runUUID, "completed", "")
-			}
+			recordRunOutcome(execCtx, runUUID, execErr)
 		}(run.RunUUID, run.ID, now)
 
 		return c.Status(fiber.StatusAccepted).JSON(fiber.Map{
@@ -1767,11 +1753,7 @@ func DeepenRun(cfg *config.Config) fiber.Handler {
 			} else {
 				_, execErr = exec.ExecuteModule(execCtx, workflow, params, cfgCopy)
 			}
-			if execErr != nil {
-				_ = database.UpdateRunStatus(execCtx, runUUID, "failed", execErr.Error())
-			} else {
-				_ = database.UpdateRunStatus(execCtx, runUUID, "completed", "")
-			}
+			recordRunOutcome(execCtx, runUUID, execErr)
 		}(run.RunUUID, run.ID)
 
 		return c.Status(fiber.StatusAccepted).JSON(fiber.Map{
