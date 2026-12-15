@@ -760,8 +760,28 @@ Multi-user SaaS endpoints under `/tango/api/product/` (all require ProductClaims
 - **Plan Config**: GET `/product/plan` (any), PUT `/product/plan` (super_admin)
 - **API Keys**: GET `/product/api-keys` (analyst+), POST (admin+), DELETE (admin+)
 - **Triage** (analyst+): PUT `/product/assets/:id/triage`, PUT `/product/vulnerabilities/:id/triage`, POST `/product/assets/bulk-triage`, POST `/product/vulnerabilities/bulk-triage`
+- **Notifications** (any signed-in user, own org + every-org; super_admin sees all): GET `/product/notifications`, GET `/product/notifications/unread-count`, GET `/product/notifications/stream` (SSE), POST `/product/notifications/:uuid/read|dismiss`, POST `/product/notifications/read-all|dismiss-all`, GET/PUT `/product/notification-preferences`; POST `/product/notifications/broadcast` (super_admin). Internal producers (threat intel) use POST `/notifications/ingest` with `X-Service-Key` = `server.notify_service_key`, registered only when that key is set. Every producer goes through `product.Notify` (`pkg/product/notifications.go`). The UI bell (`Frontend/src/components/layout/notifications-menu.tsx`) shows these above the scan/finding items it derives itself; server items keep read state on the server, derived ones in localStorage. See `docs/api/notifications.mdx`.
 
-Handlers: `pkg/server/handlers/product_handlers.go`, `pkg/server/handlers/triage_handlers.go`.
+Handlers: `pkg/server/handlers/product_handlers.go`, `pkg/server/handlers/triage_handlers.go`, `pkg/server/handlers/notifications.go`.
+
+Any new SSE handler must call `keepStreamWritable(conn)` before each write (`handlers/runs.go`): fasthttp applies the 90s WriteTimeout once to the whole response, so a stream without it dies silently after 90 seconds. `sse_timeout_test.go` covers the run log and notification streams.
+
+## Threat-Intel Service (`surveillance_mcp/`)
+
+A self-contained Python service (uv, Python 3.12) next to the Go code: CVE matching
+of asset services, early warning before a CVE exists, a CVE knowledge graph, all
+served as an MCP server. Plan: `SURVEILLANCE_MCP_PLAN.MD`; usage: `surveillance_mcp/README.md`.
+
+- Shares Tango's PostgreSQL in its own `intel` schema. It reads Tango's `orgs`,
+  `assets`, `users`, `api_keys` directly and writes CVE matches into
+  `vulnerabilities` as findings. Production should connect as the least-privilege
+  role from `surveillance_mcp/deploy/intel_role.sql`.
+- Alerts reach the bell through `POST /tango/api/notifications/ingest`
+  (`TANGO_NOTIFY_KEY` there = `server.notify_service_key` here).
+- Excluded from the Tango image by `.dockerignore`; deployed as its own Dokploy
+  service. `build/deploy/local/` runs the whole product (Postgres, API, UI, intel).
+- Tests: `cd surveillance_mcp && uv run pytest`. DB tests skip unless
+  `TEST_DATABASE_URL` points at a throwaway PostgreSQL.
 
 ## Cloud Documentation
 
