@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1494,6 +1495,7 @@ func StreamRunProgress(cfg *config.Config) fiber.Handler {
 			})
 		}
 
+		conn := c.Context().Conn()
 		c.Context().SetBodyStreamWriter(func(w *bufio.Writer) {
 			defer pubsub.Unsubscribe(runID, ch)
 
@@ -1503,6 +1505,7 @@ func StreamRunProgress(cfg *config.Config) fiber.Handler {
 			maxDuration := time.NewTimer(4 * time.Hour)
 			defer maxDuration.Stop()
 
+			keepStreamWritable(conn)
 			_, _ = fmt.Fprintf(w, "data: {\"type\":\"connected\",\"run_uuid\":\"%s\"}\n\n", runID)
 			_ = w.Flush()
 
@@ -1512,6 +1515,7 @@ func StreamRunProgress(cfg *config.Config) fiber.Handler {
 					if !ok {
 						return
 					}
+					keepStreamWritable(conn)
 					if _, err := w.Write(event.ToSSE()); err != nil {
 						return
 					}
@@ -1519,6 +1523,7 @@ func StreamRunProgress(cfg *config.Config) fiber.Handler {
 						return
 					}
 				case <-heartbeat.C:
+					keepStreamWritable(conn)
 					if _, err := w.Write([]byte(": heartbeat\n\n")); err != nil {
 						return
 					}
@@ -1564,9 +1569,11 @@ func StreamRunLogs(cfg *config.Config) fiber.Handler {
 		c.Set("Connection", "keep-alive")
 		c.Set("X-Accel-Buffering", "no")
 
+		conn := c.Context().Conn()
 		c.Context().SetBodyStreamWriter(func(w *bufio.Writer) {
 			defer logPubSub.Unsubscribe(runUUID, ch)
 
+			keepStreamWritable(conn)
 			_, _ = w.Write([]byte("data: {\"type\":\"connected\"}\n\n"))
 			_ = w.Flush()
 
@@ -1585,6 +1592,7 @@ func StreamRunLogs(cfg *config.Config) fiber.Handler {
 					if stepFilter != "" && event.Step != stepFilter {
 						continue
 					}
+					keepStreamWritable(conn)
 					if _, writeErr := w.Write(event.ToSSE()); writeErr != nil {
 						return
 					}
@@ -1592,6 +1600,7 @@ func StreamRunLogs(cfg *config.Config) fiber.Handler {
 						return
 					}
 				case <-heartbeat.C:
+					keepStreamWritable(conn)
 					if _, writeErr := w.Write([]byte(": heartbeat\n\n")); writeErr != nil {
 						return
 					}
@@ -1764,5 +1773,18 @@ func DeepenRun(cfg *config.Config) fiber.Handler {
 			"workflow":        deepScanFlow,
 			"status":          "queued",
 		})
+	}
+}
+
+// sseWriteWindow bounds one write to an SSE client. fasthttp applies the
+// server's WriteTimeout once, to the whole response, so a stream older than
+// that (90s) failed on its next write and the client went quiet for good.
+// Each write moves the deadline on instead; the 30s heartbeat keeps a live
+// stream inside it, and a client that stops reading still times out.
+const sseWriteWindow = 90 * time.Second
+
+func keepStreamWritable(conn net.Conn) {
+	if conn != nil {
+		_ = conn.SetWriteDeadline(time.Now().Add(sseWriteWindow))
 	}
 }
