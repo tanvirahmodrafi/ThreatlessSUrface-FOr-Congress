@@ -17,6 +17,9 @@ func ProductModels() []interface{} {
 		(*Report)(nil),
 		(*DocsSettings)(nil),
 		(*DocsRevision)(nil),
+		(*Notification)(nil),
+		(*NotificationRecipient)(nil),
+		(*NotificationPreference)(nil),
 	}
 }
 
@@ -129,6 +132,8 @@ func createProductIndexes(ctx context.Context, db *bun.DB) error {
 		"CREATE INDEX IF NOT EXISTS idx_reports_org_uuid ON reports(org_uuid)",
 		"CREATE INDEX IF NOT EXISTS idx_reports_scan_uuid ON reports(scan_uuid)",
 		"CREATE INDEX IF NOT EXISTS idx_docs_revisions_status_version ON docs_revisions(status, version)",
+		"CREATE INDEX IF NOT EXISTS idx_notifications_org_created ON notifications(org_uuid, created_at)",
+		"CREATE INDEX IF NOT EXISTS idx_notification_recipients_user ON notification_recipients(user_uuid)",
 	}
 	for _, idx := range indexes {
 		if _, err := db.ExecContext(ctx, idx); err != nil {

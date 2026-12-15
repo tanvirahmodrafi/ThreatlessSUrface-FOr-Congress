@@ -351,6 +351,13 @@ func (s *Server) setupRoutes() {
 	api.Get("/docs", docsLimiter, handlers.GetPublicDocs(s.config, docsRoutes))
 	api.Get("/docs/live", docsLimiter, handlers.GetPublicDocsLive(s.config, docsRoutes))
 
+	// Notification ingest for internal producers (the threat-intel service).
+	// Authenticated by X-Service-Key, not user auth, because a producer posts
+	// for every org; registered only when server.notify_service_key is set.
+	if s.config.Server.NotifyServiceKey != "" {
+		api.Post("/notifications/ingest", docsLimiter, handlers.IngestNotification(s.config))
+	}
+
 	// Apply unified auth middleware (product JWT + API keys + legacy JWT).
 	// Always applied. In NoAuth (debug) mode, requests without a token get a
 	// synthetic super_admin context so role guards on engine routes pass.
@@ -400,6 +407,18 @@ func (s *Server) setupRoutes() {
 	productAPI.Get("/api-keys", product.RequireMinRole(product.RoleAnalyst), handlers.ListAPIKeys(s.config))
 	productAPI.Post("/api-keys", product.RequireMinRole(product.RoleAdmin), handlers.CreateAPIKey(s.config))
 	productAPI.Delete("/api-keys/:uuid", product.RequireMinRole(product.RoleAdmin), handlers.RevokeAPIKey(s.config))
+
+	// Notifications: every signed-in user reads their own; super_admin broadcasts
+	productAPI.Get("/notifications", handlers.ListNotifications(s.config))
+	productAPI.Get("/notifications/unread-count", handlers.NotificationsUnreadCount(s.config))
+	productAPI.Get("/notifications/stream", handlers.StreamNotifications(s.config))
+	productAPI.Post("/notifications/read-all", handlers.MarkAllNotificationsRead(s.config))
+	productAPI.Post("/notifications/dismiss-all", handlers.DismissAllNotifications(s.config))
+	productAPI.Post("/notifications/broadcast", product.RequireRole(product.RoleSuperAdmin), handlers.BroadcastNotification(s.config))
+	productAPI.Post("/notifications/:uuid/read", handlers.MarkNotificationRead(s.config))
+	productAPI.Post("/notifications/:uuid/dismiss", handlers.DismissNotification(s.config))
+	productAPI.Get("/notification-preferences", handlers.GetNotificationPreferences(s.config))
+	productAPI.Put("/notification-preferences", handlers.PutNotificationPreferences(s.config))
 
 	// Reports (analyst can list/create/get; admin can delete)
 	productAPI.Get("/reports", product.RequireMinRole(product.RoleAnalyst), handlers.ListReports(s.config))

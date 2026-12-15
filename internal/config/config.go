@@ -550,6 +550,7 @@ type ServerConfig struct {
 	EventReceiverURL        string            `yaml:"event_receiver_url,omitempty"`   // URL for event receiver (auto-resolved from host:port if empty)
 	EnableTriggerViaWebhook bool              `yaml:"enable_trigger_via_webhook"`     // Enable webhook trigger endpoints (default: false)
 	MaxConcurrentRuns       int               `yaml:"max_concurrent_runs,omitempty"`  // Cap on runs the server executes at once (0 = unlimited)
+	NotifyServiceKey        string            `yaml:"notify_service_key,omitempty"`   // Shared secret for internal notification producers (POST /notifications/ingest); empty = endpoint off
 }
 
 // IsMetricsEnabled returns true if the metrics endpoint should be enabled.

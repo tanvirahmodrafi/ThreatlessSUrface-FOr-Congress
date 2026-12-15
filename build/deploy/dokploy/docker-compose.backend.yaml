@@ -35,6 +35,9 @@ services:
       TANGO_SERVER_ENABLED_AUTH_API: ${ENABLE_API_KEY:-false}
       TANGO_SERVER_AUTH_API_KEY: ${API_KEY:-}
       TANGO_SERVER_MAX_CONCURRENT_RUNS: ${MAX_CONCURRENT_RUNS:-2}
+      # Shared secret the threat-intel service uses to post notifications
+      # (POST /tango/api/notifications/ingest). Empty disables that endpoint.
+      TANGO_SERVER_NOTIFY_SERVICE_KEY: ${NOTIFY_SERVICE_KEY:-}
     volumes:
       # Scan output files and snapshots. Database rows live in PostgreSQL.
       - data:/data

@@ -79,7 +79,7 @@ func TestAPIKeyPermConstants(t *testing.T) {
 
 func TestProductModels(t *testing.T) {
 	models := ProductModels()
-	assert.Len(t, models, 7)
+	assert.Len(t, models, 10)
 }
 
 func TestGetOrgUUID_NilClaims(t *testing.T) {

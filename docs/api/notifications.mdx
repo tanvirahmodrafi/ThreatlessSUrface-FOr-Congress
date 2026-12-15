@@ -1,0 +1,116 @@
+---
+title: "Notifications"
+description: "The notification bar: per-user read state, live push, broadcasts and internal producers"
+---
+
+# Notifications
+
+One notification system serves every producer: threat-intel alerts
+(`emerging_issue`, `cve_match`), super-admin broadcasts (`admin_broadcast`),
+saved searches (`saved_search`) and `system` messages. Levels are `info`,
+`warning` and `critical`.
+
+Visibility follows org rules: a user sees notifications for their own org plus
+those sent to every org (no `org_uuid`); a super_admin sees every org's. Read
+and dismissed state is per user.
+
+## List
+
+```bash
+curl "http://localhost:8002/tango/api/product/notifications?unread=true&limit=50" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+**Response:**
+```json
+{
+  "data": [
+    {
+      "uuid": "55e50953-ae41-4190-867f-6532bde0a70b",
+      "org_uuid": "00000000-0000-0000-0000-000000000001",
+      "kind": "emerging_issue",
+      "level": "critical",
+      "title": "Urgent: PHP — PHP-CGI argument injection on Windows",
+      "body": "Emerging urgent issue in PHP on Windows. Signal score 100/100 (CVE-2024-4577).",
+      "source_type": "intel_issue",
+      "source_id": "1",
+      "created_at": "2026-12-04T03:47:01Z"
+    }
+  ],
+  "unread": 1
+}
+```
+
+`read_at` is present once the caller has read it.
+
+## Unread count
+
+```bash
+curl http://localhost:8002/tango/api/product/notifications/unread-count \
+  -H "Authorization: Bearer $TOKEN"
+# {"unread": 2}
+```
+
+## Read, read all, dismiss, dismiss all
+
+```bash
+curl -X POST http://localhost:8002/tango/api/product/notifications/$UUID/read -H "Authorization: Bearer $TOKEN"
+curl -X POST http://localhost:8002/tango/api/product/notifications/read-all -H "Authorization: Bearer $TOKEN"
+curl -X POST http://localhost:8002/tango/api/product/notifications/$UUID/dismiss -H "Authorization: Bearer $TOKEN"
+curl -X POST http://localhost:8002/tango/api/product/notifications/dismiss-all -H "Authorization: Bearer $TOKEN"
+# read-all: {"marked": 3}   dismiss-all: {"dismissed": 3}
+```
+
+A notification the caller cannot see returns `404`. Dismiss hides it for the
+caller only; dismiss-all hides every notification the caller can currently see
+(the bell's "Clear all"), in one request.
+
+## Live stream (SSE)
+
+```bash
+curl -N http://localhost:8002/tango/api/product/notifications/stream \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+Sends `event: notification` with `{uuid, kind, level, title}` whenever a
+notification the caller can see is created; clients refetch the list. A
+heartbeat comment arrives every 30 s. Browsers authenticate with the
+`tango_session` cookie (EventSource sends no headers).
+
+## Preferences
+
+```bash
+curl -X PUT http://localhost:8002/tango/api/product/notification-preferences \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '[{"kind": "emerging_issue", "channel": "in_app", "min_level": "critical", "enabled": true}]'
+```
+
+Hides that kind below `min_level` (or entirely with `"enabled": false`) for the
+caller. `channel` is `in_app` or `email` (email delivery comes later).
+`GET` returns the stored preferences.
+
+## Broadcast (super_admin)
+
+```bash
+curl -X POST http://localhost:8002/tango/api/product/notifications/broadcast \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"level": "info", "title": "Maintenance tonight 22:00 UTC", "expires_in_hours": 24}'
+```
+
+Omit `org_uuid` to reach every org. Audit-logged as `notification.broadcast`.
+
+## Ingest (internal producers)
+
+```bash
+curl -X POST http://localhost:8002/tango/api/notifications/ingest \
+  -H "X-Service-Key: $NOTIFY_SERVICE_KEY" -H "Content-Type: application/json" \
+  -d '{"org_uuid": "...", "kind": "emerging_issue", "level": "warning",
+       "title": "Advisory: OpenSSH", "dedupe_key": "intel_alert:42"}'
+```
+
+For services such as the threat-intel service, which post for every org. Not
+behind user auth: authenticated by `X-Service-Key` matching
+`server.notify_service_key` (`TANGO_SERVER_NOTIFY_SERVICE_KEY`), and the route
+exists only when that key is set. A repeated `dedupe_key` returns `200` with
+the existing notification instead of creating a second one. `link` must be an
+app path (`/...`) or an `https://` URL; `admin_broadcast` is refused here.
