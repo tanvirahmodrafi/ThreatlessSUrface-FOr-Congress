@@ -80,8 +80,14 @@ func (r *HostRunner) Execute(ctx context.Context, command string) (*CommandResul
 	case <-ctx.Done():
 		// Context cancelled - kill entire process group
 		if cmd.Process != nil {
+			// Commands that move into a process group of their own escape the
+			// group kill: GNU `timeout`, which most workflow steps wrap their
+			// tools in, does exactly that. List the tree first, because once the
+			// shell dies its children are re-parented to init and lost.
+			tree := descendantPIDs(cmd.Process.Pid)
 			// Kill process group (negative PID)
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			killProcesses(tree)
 		}
 		<-done // Wait for process to exit
 
