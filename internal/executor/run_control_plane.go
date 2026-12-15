@@ -292,8 +292,17 @@ func (r *RunControlPlane) Resume(runUUID string, data map[string]interface{}) er
 	}
 
 	activeRun.IsPaused = false
+	// A later Pause closes PauseCh, so it must be a fresh one; closing the
+	// channel the last pause already closed would panic.
+	activeRun.PauseCh = make(chan struct{})
 	if activeRun.ResumeDataCh != nil {
-		activeRun.ResumeDataCh <- data
+		// Only a checkpoint reads this channel. After a manual pause nothing
+		// does, and a blocking send here would hold r.mu forever, freezing
+		// every pause, resume, cancel and new run.
+		select {
+		case activeRun.ResumeDataCh <- data:
+		default:
+		}
 	}
 	return nil
 }

@@ -81,9 +81,10 @@ type Executor struct {
 	writeCoordinator      *database.WriteCoordinator // unified coordinator for batch database writes
 	onRunEvent            RunEventCallback           // callback for run-level events (SSE streaming)
 	onLogLine             LogLineCallback            // callback for step log lines (SSE log streaming)
-	// logRunUUID routes step output to the parent run's log stream from a module
-	// clone, which deliberately has no dbRunUUID (that would re-register the run
-	// with the control plane and unregister it when the module ends).
+	// logRunUUID is the flow run a module clone belongs to, for routing step
+	// output to its log stream and for honouring its pause. The clone
+	// deliberately has no dbRunUUID: that would re-register the run with the
+	// control plane and unregister it when the module ends.
 	logRunUUID string
 }
 
@@ -251,6 +252,29 @@ func (e *Executor) logRunID() string {
 		return e.dbRunUUID
 	}
 	return e.logRunUUID
+}
+
+// pausePollInterval is how often a paused run checks whether it may go on.
+var pausePollInterval = 500 * time.Millisecond
+
+// waitWhilePaused blocks while the run is paused (POST /runs/:id/pause), so a
+// pause stops new steps from starting; steps already running finish. Module
+// clones check the flow run they belong to. It returns ctx's error if the run
+// is cancelled while paused.
+func (e *Executor) waitWhilePaused(ctx context.Context) error {
+	runUUID := e.logRunID()
+	if runUUID == "" {
+		return nil
+	}
+	cp := GetRunControlPlane()
+	for cp.IsRunPaused(runUUID) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(pausePollInterval):
+		}
+	}
+	return nil
 }
 
 // emitLogLine fires the log line callback if configured
@@ -2572,6 +2596,12 @@ func (e *Executor) ExecuteFlow(ctx context.Context, flow *core.Workflow, params 
 				}
 
 				if cpRun := GetRunControlPlane().Get(e.dbRunUUID); cpRun != nil {
+					// Drop a resume left by an earlier manual pause, or this
+					// checkpoint would release at once.
+					select {
+					case <-cpRun.ResumeDataCh:
+					default:
+					}
 					cpRun.IsPaused = true
 					_ = database.UpdateRunStatus(context.Background(), e.dbRunUUID, string(core.RunStatusAwaitingInput), checkpointMsg)
 
@@ -2751,6 +2781,11 @@ func (e *Executor) executeStep(ctx context.Context, step *core.Step, execCtx *co
 		zap.Bool("has_pre_condition", step.PreCondition != ""),
 		zap.Bool("has_exports", step.HasExports()),
 	)
+	// A paused run starts no new step until it is resumed or cancelled.
+	if err := e.waitWhilePaused(ctx); err != nil {
+		return &core.StepResult{StepName: step.Name, Status: core.StepStatusFailed, Error: err}, err
+	}
+
 	stepLogger.Info("Executing step",
 		zap.String("type", string(step.Type)),
 		zap.Bool("dry_run", e.dryRun),
