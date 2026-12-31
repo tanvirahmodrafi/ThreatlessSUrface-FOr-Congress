@@ -1054,3 +1054,43 @@ Utility functions for parsing SARIF (Static Analysis Results Interchange Format)
 - **Parallel shard rendering**: Template rendering uses parallel shards (20-40% faster startup)
 - **Memory-mapped I/O**: Large files (>1MB) use mmap for 40-60% faster line counting
 - **Efficient output buffering**: Runners use optimized buffer combining
+
+## Compute Budget (Claude sessions)
+
+This machine is a laptop (8 cores, 16 GB RAM, often under 10 GB free disk), and
+the expensive things here are scans, Docker images and first-run installs, not
+Go compiles. Lessons from past sessions:
+
+- **Throwaway servers skip the toolchain install.** `tango serve` with a fresh
+  `HOME`/`TANGO_BASE_FOLDER` runs first-time setup and installs the whole recon
+  toolchain from the registry (~3.5 min and several GB in one session, before
+  `/health` answered). For API/UI checks pass `--skip-auto-setup` (or set
+  `TANGO_IGNORE_REGISTRY=true`); only scans need the tools, and the real
+  `~/tango-core` already has them.
+- **Smallest scan that proves the change.** UI/plumbing checks (live log,
+  cancel, pause, progress) don't need a full assessment: use Guided discovery
+  (`domain-lite`, 26 steps, a few minutes) with `"profile": "quick"`
+  (`reducedScope` skips the Chrome-driven spider and thorough vuln modules). The
+  default `full` profile runs 3 modules in parallel, and Autopilot (`general`,
+  70 steps) took 30 min. Vigolium drives a real Chrome and nuclei runs under an
+  8h timeout; after cancelling, check `pgrep -fl 'vigolium|nuclei|katana'` is
+  empty. Only scan targets the user has approved.
+- **Wait in the background, not in a sleep loop.** Past sessions spent ~20 min
+  in foreground `for i in $(seq 1 80); do ...; sleep 5; done` loops (one ran
+  412 s, a 40-min wait timed out on a stuck run). Start long waits with
+  `run_in_background` and get notified, and poll the run's status from the DB
+  or `/runs/:id` rather than tailing its SSE stream.
+- **One test Postgres, reused.** `eval "$(build/scripts/test-pg.sh)"` starts or
+  reuses a pgvector container and exports `TANGO_TEST_PG_URL` (Go) and
+  `TEST_DATABASE_URL` (`surveillance_mcp`); `build/scripts/test-pg.sh stop` when
+  done. Don't `docker run`/`docker rm` a fresh one per test run (12-30 s each).
+- **Test the package you touched.** `make test` is `-race ./...` over the whole
+  module; during iteration run `go test ./pkg/x/ -run TestName` and `go vet`
+  on the touched packages, and `golangci-lint run ./pkg/x/...` rather than
+  the whole tree. Build the binary once to a scratch path and reuse it.
+- **Check disk before Docker.** A from-scratch backend image needs ~30-40 GB
+  (Go `-tags cloud` compile plus the recon toolchain). Run `df -h /` first; if
+  space is short, say so instead of starting the build.
+- **Stop what you start.** Kill dev servers (`pnpm dev`, `tango serve`),
+  test containers and scans you launched before ending the session, by PID or
+  name, and confirm with `pgrep`.
