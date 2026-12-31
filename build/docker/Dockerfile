@@ -23,7 +23,14 @@ COPY . .
 # SDK — "signal: killed" during `go build` means the host needs more RAM (~4GB+
 # recommended) or lower -p. On a RAM-starved host, cross-compile the binary
 # externally and skip this stage instead.
-RUN GOGC=50 CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
+# The Go build cache is a BuildKit cache mount, so on a host that keeps its
+# BuildKit state (local Docker, a VPS) a rebuild after a source change
+# recompiles only the changed packages instead of the whole `-tags cloud` tree
+# (~6 min cold on a GitHub runner, longer on a small VPS). Modules stay in the
+# `go mod download` layer above, which the gha layer cache already keeps.
+# Cache mounts never end up in the image.
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    GOGC=50 CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build \
     -p 2 \
     -tags cloud \
     -ldflags "-X main.BuildTime=${BUILD_TIME} -X main.CommitHash=${COMMIT_HASH}" \
