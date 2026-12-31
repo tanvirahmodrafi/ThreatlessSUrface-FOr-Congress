@@ -41,6 +41,13 @@ make test-canary-general # Canary: domain-list-recon on hackerone.com subdomains
 go test -v ./internal/functions/...  # Run tests for specific package
 go test -v -run TestName ./...       # Run single test by name
 
+# Run plumbing (live log, progress, pause/resume, cancel, process cleanup):
+# use the no-network stand-in instead of a real scan. Its child tree is up in
+# ~5 s; a real Guided/Autopilot scan took 5-7 min to reach its scanners.
+tango run -m test-run-control -t run-control.invalid --skip-auto-setup \
+  -F test/testdata/workflows --profile platform/tango-profiles/quick.yaml
+pgrep -fl 'sleep 360[12]'            # the stand-in's long-running children
+
 # Development
 make setup              # Activate pre-commit hooks (fmt + lint)
 make fmt                # Format code

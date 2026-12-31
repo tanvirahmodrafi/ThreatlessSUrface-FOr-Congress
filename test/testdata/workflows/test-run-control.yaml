@@ -1,0 +1,48 @@
+name: test-run-control
+kind: module
+description: >-
+  Stand-in for a real scan when checking run plumbing (live log, progress,
+  pause/resume, cancel, process-group cleanup). Touches no network; reaches a
+  long-running child process tree within a few seconds.
+tags: test,sleep,long-running,run-control
+
+# Usage, CLI (cancel = Ctrl-C / SIGINT on the tango process):
+#   tango run -m test-run-control -t run-control.invalid --skip-auto-setup \
+#     -F test/testdata/workflows --profile platform/tango-profiles/quick.yaml
+#   pgrep -fl 'sleep 360[12]'      # the child tree is up within ~5 s
+#   kill -INT <tango pid>; pgrep -fl 'sleep 360[12]'   # empty once cleaned up
+# Server/UI: start the server with `-F test/testdata/workflows` on a base
+# folder that has profiles/, then POST /runs {"module":"test-run-control",
+# "target":"run-control.invalid"} and cancel with DELETE /runs/:id.
+# For pause/resume, pass hold=3 (-p hold=3, or "params":{"hold":"3"}) so the
+# steps keep finishing and progress visibly stops and restarts.
+
+params:
+  - name: target
+    required: true
+  - name: hold
+    default: "3600"
+  - name: ticks
+    default: "5"
+
+steps:
+  - name: tick-start
+    type: bash
+    command: 'for i in $(seq 1 {{ticks}}); do echo "[tick-start] line $i for {{target}}"; sleep 1; done'
+
+  # Same shape as a scanner launched by a workflow: sh -c -> shell -> tool.
+  # The sleep durations differ by a second so pgrep can tell them apart and
+  # find them without matching anything else on the machine.
+  - name: hold-tree
+    type: bash
+    parallel_commands:
+      - 'sh -c "echo [hold-tree] child A up; sleep $(( {{hold}} + 1 ))"'
+      - 'sh -c "echo [hold-tree] child B up; bash -c \"sleep $(( {{hold}} + 2 ))\""'
+
+  - name: tick-middle
+    type: bash
+    command: 'for i in $(seq 1 {{ticks}}); do echo "[tick-middle] line $i"; sleep 1; done'
+
+  - name: tick-end
+    type: bash
+    command: 'echo "[tick-end] done for {{target}}"'
