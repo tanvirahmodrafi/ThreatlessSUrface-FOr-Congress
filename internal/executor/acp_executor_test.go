@@ -351,27 +351,37 @@ func TestRunAgentACP_UnknownAgent(t *testing.T) {
 	assert.Contains(t, err.Error(), "nonexistent-agent")
 }
 
+// emptyPATH points PATH at an empty directory so LookPath fails at once. Without
+// it the claude-code and codex built-ins resolve to npx, and the test would run
+// `npx -y @zed-industries/claude-code-acp@latest`: an npm download and a real
+// agent process on every run (2-5 s each, longer offline, and NilConfig has no
+// deadline at all).
+func emptyPATH(t *testing.T) {
+	t.Helper()
+	t.Setenv("PATH", t.TempDir())
+}
+
 func TestRunAgentACP_DefaultAgent(t *testing.T) {
-	// With empty agent name, it should default to "claude-code".
-	// The error depends on whether npx is available in the test env:
-	// - "not found in PATH" if npx is not installed
-	// - ACP protocol error if npx is found but agent subprocess fails
+	// With an empty agent name it should default to "claude-code", whose
+	// command is npx. With npx off PATH that surfaces as a lookup error naming
+	// npx, rather than "unknown agent".
+	emptyPATH(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, _, err := RunAgentACP(ctx, "hello", "", nil)
-	// We just verify it defaults to claude-code (doesn't error with "unknown agent")
-	if err != nil {
-		assert.NotContains(t, err.Error(), "unknown agent")
-	}
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "unknown agent")
+	assert.Contains(t, err.Error(), `agent command "`+builtinACPAgents[core.DefaultACPAgent].Command+`" not found in PATH`)
 }
 
 func TestRunAgentACP_NilConfig(t *testing.T) {
-	// Should not panic with nil config
-	_, _, err := RunAgentACP(context.Background(), "hello", "claude-code", nil)
-	// Will fail on LookPath in most test envs
-	if err != nil {
-		assert.NotContains(t, err.Error(), "panic")
-	}
+	// Should not panic with nil config.
+	emptyPATH(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, err := RunAgentACP(ctx, "hello", "claude-code", nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not found in PATH")
 }
 
 // TestRunAgentACP_LongStderrLine guards the stderr drain against a single line
