@@ -9,9 +9,38 @@ on:
 
 permissions:
   contents: write
+  actions: read   # lets the check job read this workflow's past runs
 
 jobs:
+  # A scheduled run on a commit that already has a successful nightly build
+  # would rebuild identical binaries for ~7 minutes. Skip it. Manual runs
+  # (workflow_dispatch) always build.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - name: Has this commit already been built?
+        id: check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          last=$(gh run list -R "${{ github.repository }}" --workflow nightly-release.yaml \
+            --status success --limit 1 --json headSha -q '.[0].headSha' || true)
+          if [ -n "$last" ] && [ "$last" = "${{ github.sha }}" ]; then
+            echo "Commit ${{ github.sha }} already has a successful nightly build; skipping."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   nightly-release:
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
